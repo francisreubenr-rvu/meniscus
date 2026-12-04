@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import ServiceManagement
 import SwiftUI
 
@@ -62,11 +63,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Private.setNativeSwitcher(enabled: true)
     }
 
+    private var secureInput = false
+
     private func poll() {
         permissions.refresh()
         if !permissions.tapRunning && permissions.accessibility {
             permissions.tapRunning = tap.start()
             if permissions.tapRunning { startTracking() }
+        }
+        // Accessibility revoked while running: the tap is dead, so give ⌘Tab back to the system.
+        if permissions.tapRunning && !permissions.accessibility {
+            tap.stop()
+            permissions.tapRunning = false
+            secureInput = false
+            showOnboarding()
+        }
+        // While any app holds Secure Event Input (password fields, Terminal secure keyboard entry)
+        // the tap receives no keys, so the system switcher takes over until it is released.
+        guard permissions.tapRunning else { return }
+        let secure = IsSecureEventInputEnabled()
+        if secure != secureInput {
+            secureInput = secure
+            Private.setNativeSwitcher(enabled: secure)
         }
     }
 
@@ -141,6 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding?.makeKeyAndOrderFront(nil)
     }
 }
+
+// A previous crash can leave the system switcher disabled; restore it until our tap is live.
+Private.setNativeSwitcher(enabled: true)
 
 // Restore the system switcher if we are killed rather than quit.
 for sig in [SIGTERM, SIGINT, SIGHUP] {

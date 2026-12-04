@@ -192,8 +192,10 @@ final class WindowIndex {
                 if !known { wanted[pid, default: []].insert(id) }
             }
 
+            var foundAny = false
             for (pid, ids) in wanted {
                 let found = bruteForce(pid: pid, wanted: ids)
+                if !found.isEmpty { foundAny = true }
                 lock.lock()
                 for (id, el) in found { remote[id] = (pid, el) }
                 attempted.formUnion(ids)
@@ -207,7 +209,11 @@ final class WindowIndex {
 
             DispatchQueue.main.async {
                 self.refreshing = false
-                completion?()
+                // Forget closed windows so focus history and preview images do not grow forever.
+                self.lastUsed = self.lastUsed.filter { alive.contains($0.key) }
+                Thumbnails.cache = Thumbnails.cache.filter { alive.contains($0.key) }
+                // Only worth re-listing when windows on other Spaces were newly found.
+                if foundAny { completion?() }
             }
         }
     }
@@ -254,7 +260,7 @@ struct WindowItem: Identifiable {
 
 enum WindowService {
     /// Every user window of every regular app, on every Space, most recently used first.
-    static func list(includeWindowless: Bool) -> [WindowItem] {
+    static func list(includeWindowless: Bool, recency: [CGWindowID: TimeInterval]) -> [WindowItem] {
         let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
         var zOrder: [CGWindowID: Int] = [:]
@@ -262,7 +268,6 @@ enum WindowService {
             if let n = w[kCGWindowNumber as String] as? Int { zOrder[CGWindowID(n)] = i }
         }
         let alive = Set(zOrder.keys)
-        let recency = WindowIndex.shared.lastUsed
 
         let me = getpid()
         let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier

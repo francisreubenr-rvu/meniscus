@@ -322,7 +322,8 @@ struct CaptionView: View {
                     .transition(.opacity)
                 Rectangle().fill(.primary.opacity(0.18)).frame(height: 0.75)
                     .frame(minWidth: 24)
-                Text("⌘W CLOSE   ⌘M MIN   ⌘Q QUIT   ESC")
+                // Window keys only where there is a window to act on.
+                Text(item?.axWindow == nil ? "⌘H HIDE   ⌘Q QUIT   ESC" : "⌘W CLOSE   ⌘M MIN   ⌘Q QUIT   ESC")
                     .foregroundStyle(.tertiary)
                     .fixedSize()
             }

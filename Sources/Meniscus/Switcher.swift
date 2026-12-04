@@ -118,6 +118,13 @@ final class SwitcherController {
     private var showWork: DispatchWorkItem?
     private var pendingDelta = 1
     private var panelShown = false
+    /// Window listing talks to every app over Accessibility, so it never runs on the main thread
+    /// (which also hosts the event tap). `session` discards results that arrive after a cancel.
+    private let listQueue = DispatchQueue(label: "meniscus.list", qos: .userInteractive)
+    private var session = 0
+    private var loaded = false
+    private var pendingCommit = false
+    private var showEarly = false
 
     func setup() {
         host = FirstMouseHostingView(rootView: SwitcherView(model: model))
@@ -136,18 +143,35 @@ final class SwitcherController {
     }
 
     private func load() {
+        session += 1
+        let token = session
+        loaded = false
+        pendingCommit = false
+        showEarly = false
         if let front = NSWorkspace.shared.frontmostApplication {
             WindowIndex.shared.stampFocusedWindow(of: front.processIdentifier)
         }
         // Pick up any window opened on another Space since the last index pass.
         WindowIndex.shared.refresh { [weak self] in self?.refresh() }
-        let items = WindowService.list(includeWindowless: Prefs.windowless)
+        let recency = WindowIndex.shared.lastUsed
+        let windowless = Prefs.windowless
+        listQueue.async {
+            let items = WindowService.list(includeWindowless: windowless, recency: recency)
+            DispatchQueue.main.async { self.apply(items, token: token) }
+        }
+    }
+
+    private func apply(_ items: [WindowItem], token: Int) {
+        guard token == session else { return }
         guard !items.isEmpty else { isActive = false; return }
+        loaded = true
         model.items = items
         model.selected = ((pendingDelta % items.count) + items.count) % items.count
         model.lastImpulse = Date()
         applyLayout()
+        if pendingCommit { commit(); return }   // ⌘ released before the list arrived
         loadThumbnails()
+        if showEarly { present(); return }       // Tab pressed again before the list arrived
         // A quick tap-and-release switches without ever flashing the panel.
         let work = DispatchWorkItem { [weak self] in self?.present() }
         showWork = work
@@ -155,6 +179,7 @@ final class SwitcherController {
     }
 
     func step(_ delta: Int) {
+        guard loaded else { pendingDelta += delta; showEarly = true; return }
         let n = model.items.count
         guard n > 0 else { return }
         model.select(((model.selected + delta) % n + n) % n)
@@ -178,13 +203,17 @@ final class SwitcherController {
     }
 
     func commit() {
+        guard loaded else { pendingCommit = true; return }
         showWork?.cancel()
         let item = model.selectedItem
+        loaded = false
         dismiss()
         if let item { WindowService.focus(item) }
     }
 
     func cancel() {
+        session += 1
+        loaded = false
         showWork?.cancel()
         dismiss()
     }
@@ -199,20 +228,34 @@ final class SwitcherController {
 
     // MARK: private
 
-    private func act(_ action: (WindowItem) -> Void) {
-        guard let item = model.selectedItem else { return }
-        action(item)
+    private func act(_ action: @escaping (WindowItem) -> Void) {
+        guard loaded, let item = model.selectedItem else { return }
         model.lastImpulse = Date()
+        // AX actions can block on a busy app; keep them off the main thread too.
+        listQueue.async { action(item) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refresh() }
     }
 
     private func refresh() {
-        guard isActive else { return }
+        guard isActive, loaded else { return }
+        let token = session
+        let recency = WindowIndex.shared.lastUsed
+        let windowless = Prefs.windowless
+        listQueue.async {
+            let items = WindowService.list(includeWindowless: windowless, recency: recency)
+            DispatchQueue.main.async {
+                guard token == self.session, self.isActive, self.loaded else { return }
+                self.replace(items)
+            }
+        }
+    }
+
+    private func replace(_ items: [WindowItem]) {
         let keep = model.selected
         let keepID = model.selectedItem?.id
-        let items = WindowService.list(includeWindowless: Prefs.windowless)
         guard !items.isEmpty else { cancel(); return }
-        if items.map(\.id) == model.items.map(\.id) { return }
+        // Compare titles too, so a window renamed while the panel is open updates its caption.
+        if items.map({ $0.id + "|" + $0.title }) == model.items.map({ $0.id + "|" + $0.title }) { return }
         model.items = items
         model.selected = items.firstIndex { $0.id == keepID } ?? min(keep, items.count - 1)
         applyLayout()
@@ -249,15 +292,24 @@ final class SwitcherController {
     }
 
     private func applyLayout() {
-        let thumbs = Prefs.previews && Thumbnails.allowed
+        // Largest tile size whose grid still fits the screen: previews, then icons, then smaller icons.
+        var sizes: [(cell: CGSize, spacing: CGFloat, thumbs: Bool)] = [
+            (CGSize(width: 104, height: 104), 6, false),
+            (CGSize(width: 84, height: 84), 4, false),
+            (CGSize(width: 64, height: 64), 2, false),
+        ]
+        if Prefs.previews && Thumbnails.allowed { sizes.insert((CGSize(width: 212, height: 150), 10, true), at: 0) }
+        let chrome = 2 * (GridLayout.pad + SwitcherView.outer)
+        let maxW = screen.visibleFrame.width * 0.86 - chrome
+        let maxH = screen.visibleFrame.height * 0.8 - chrome - GridLayout.gap - GridLayout.captionH
         var L = GridLayout()
-        L.thumbs = thumbs
-        L.cell = thumbs ? CGSize(width: 212, height: 150) : CGSize(width: 104, height: 104)
-        L.spacing = thumbs ? 10 : 6
-        let maxW = screen.visibleFrame.width * 0.86 - 2 * (GridLayout.pad + SwitcherView.outer)
-        let maxCols = max(1, Int((maxW + L.spacing) / (L.cell.width + L.spacing)))
-        L.columns = max(1, min(model.items.count, maxCols))
-        L.rows = Int(ceil(Double(model.items.count) / Double(L.columns)))
+        for (i, s) in sizes.enumerated() {
+            L.cell = s.cell; L.spacing = s.spacing; L.thumbs = s.thumbs
+            let maxCols = max(1, Int((maxW + s.spacing) / (s.cell.width + s.spacing)))
+            L.columns = max(1, min(model.items.count, maxCols))
+            L.rows = Int(ceil(Double(model.items.count) / Double(L.columns)))
+            if L.gridSize.height <= maxH || i == sizes.count - 1 { break }
+        }
         model.layout = L
         let size = L.windowSize
         host.frame = CGRect(origin: .zero, size: size)
@@ -307,6 +359,15 @@ final class HotkeyTap {
         CGEvent.tapEnable(tap: tap, enable: true)
         Private.setNativeSwitcher(enabled: false)
         return true
+    }
+
+    func stop() {
+        guard let tap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        CFMachPortInvalidate(tap)
+        self.tap = nil
+        controller.cancel()
+        Private.setNativeSwitcher(enabled: true)
     }
 
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
