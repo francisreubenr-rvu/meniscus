@@ -4,7 +4,7 @@ Branch: `feature/insights-and-demo`. Scope: `Sources/Volta`, `docs/index.html`, 
 
 | Round | New findings | Fixed | Result |
 |---|---|---|---|
-| 1 | 9 | 8 | 1 mitigated (crash path) |
+| 1 | 9 | 9 | crash path closed by the watchdog |
 | 2 | 1 | 1 | |
 | 3 | 0 | 0 | converged |
 
@@ -18,7 +18,7 @@ Branch: `feature/insights-and-demo`. Scope: `Sources/Volta`, `docs/index.html`, 
 - [x] LOW Switcher.swift `replace`: compares titles as well as IDs, so a renamed window updates while the panel is open.
 - [x] LOW Views.swift `CaptionView`: app-only tiles show only the keys that work there (hide, quit, esc).
 - [x] LOW (round 2) System.swift `WindowIndex.refresh`: every ⌘Tab listed windows twice; the second pass now runs only when new other-Space windows were found.
-- [~] MEDIUM main.swift: a crash (trap) cannot run cleanup, so the system ⌘Tab stays disabled. Mitigated: Volta re-enables it at launch before creating the tap. Full fix needs a watchdog helper process; tracked in ROADMAP.md.
+- [x] MEDIUM main.swift: a crash (trap) cannot run cleanup, so the system ⌘Tab stays disabled. Fixed: Volta starts a UI-less copy of itself (`--watchdog <pid>`) that waits for the parent to exit and then re-enables ⌘Tab and resumes any sleeping apps. Checked with `kill -9`; the hotkey call itself was not read back. Volta also still re-enables it at launch.
 
 ## Not verified
 - Overflow layout with 20+ real windows: logic reviewed, not seen on screen (this machine had 5 apps open; opening 20 windows on the user's desktop was not done).

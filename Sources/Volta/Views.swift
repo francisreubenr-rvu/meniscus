@@ -251,6 +251,8 @@ struct TileView: View {
     let ns: Namespace.ID
     var usage: AppUsage?
     var badge = 0
+    var idle = false
+    var asleep = false
     @Environment(\.colorScheme) private var scheme
 
     /// Fill of the usage bar, or nil while the app is calm (CPU over 50% or memory over 2 GB).
@@ -274,6 +276,22 @@ struct TileView: View {
                     .matchedGeometryEffect(id: "droplet", in: ns)
             }
             content.padding(layout.thumbs ? 10 : 18)
+            if asleep {
+                // Frost over a frozen app.
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Palette.ice.opacity(finish.dark ? 0.2 : 0.5))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Palette.ice.opacity(0.55), lineWidth: 0.75))
+                    .padding(5)
+                    .allowsHitTesting(false)
+                if layout.cell.width >= 84 {
+                    Text("ASLEEP")
+                        .font(.system(size: 8, weight: .semibold)).tracking(1.2)
+                        .foregroundStyle(.primary.opacity(0.75))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 9)
+                }
+            }
             if let load {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.12))
@@ -295,7 +313,7 @@ struct TileView: View {
         }
         .frame(width: layout.cell.width, height: layout.cell.height)
         .scaleEffect(selected ? 1 : 0.965)
-        .opacity(item.isMinimized || item.isHidden ? 0.55 : (selected ? 1 : 0.88))
+        .opacity((item.isMinimized || item.isHidden ? 0.55 : (selected ? 1 : 0.88)) * (idle ? 0.7 : 1))
         .contentShape(Rectangle())
     }
 
@@ -328,6 +346,8 @@ struct ListRowView: View {
     let selected: Bool
     let layout: GridLayout
     let ns: Namespace.ID
+    var idle = false
+    var asleep = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -346,7 +366,7 @@ struct ListRowView: View {
                 Image(nsImage: item.icon).resizable().interpolation(.high).frame(width: 20, height: 20)
                 Text(item.displayTitle).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(item.appName).lineLimit(1).foregroundStyle(.secondary)
+                Text(asleep ? "ASLEEP" : item.appName).lineLimit(1).foregroundStyle(.secondary)
                     .frame(width: 78, alignment: .leading)
                 Text(usage.map { Usage.memory($0.memory) } ?? "").foregroundStyle(.secondary)
                     .frame(width: 52, alignment: .trailing)
@@ -357,7 +377,7 @@ struct ListRowView: View {
             .padding(.horizontal, 10)
         }
         .frame(width: layout.cell.width, height: layout.cell.height)
-        .opacity(item.isMinimized || item.isHidden ? 0.55 : (selected ? 1 : 0.88))
+        .opacity((item.isMinimized || item.isHidden || asleep ? 0.55 : (selected ? 1 : 0.88)) * (idle ? 0.7 : 1))
         .contentShape(Rectangle())
     }
 }
@@ -389,6 +409,10 @@ struct CaptionView: View {
         if active.isFullScreen { parts.append("FULL SCREEN") }
         if active.isMinimized { parts.append("MINIMIZED") }
         if active.isHidden { parts.append("HIDDEN") }
+        let asleep = model.asleep.contains(item.pid)
+        let idleTime = model.idle[item.pid]
+        if asleep { parts.append("ASLEEP") }
+        if let t = idleTime, let text = Usage.duration(t) { parts.append("IDLE \(text)") }
         if model.grouped, let m = model.members[item.pid], m.count > 1 {
             parts.append("\(min(model.memberIndex, m.count - 1) + 1) / \(m.count)")
         } else if Prefs.insights {
@@ -402,7 +426,9 @@ struct CaptionView: View {
         }
         if let up = NSRunningApplication(processIdentifier: item.pid)?.launchDate,
            let text = Usage.duration(Date().timeIntervalSince(up)) { parts.append("UP \(text)") }
-        if let idle = Insights.shared.idle(item.pid), let text = Usage.duration(idle) { parts.append("IDLE \(text)") }
+        if idleTime == nil, let idle = Insights.shared.idle(item.pid), let text = Usage.duration(idle) {
+            parts.append("IDLE \(text)")
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -418,7 +444,15 @@ struct CaptionView: View {
 
     private var hints: String {
         let windowless = model.activeItem?.axWindow == nil
-        let keys = windowless ? "⌘H HIDE   ⌘Q QUIT   ESC" : "⌘W CLOSE   ⌘M MIN   ⌘Q QUIT   ESC"
+        var sleep = ""
+        if let item = model.activeItem {
+            if model.asleep.contains(item.pid) {
+                sleep = "⌘S WAKE   "
+            } else if let app = NSRunningApplication(processIdentifier: item.pid), Freezer.canSleep(app) {
+                sleep = "⌘S SLEEP   "
+            }
+        }
+        let keys = windowless ? "⌘H HIDE   \(sleep)⌘Q QUIT   ESC" : "⌘W CLOSE   ⌘M MIN   \(sleep)⌘Q QUIT   ESC"
         return model.grouped ? "⌘` WINDOW   " + keys : keys
     }
 
@@ -500,11 +534,13 @@ struct SwitcherView: View {
                 let shown = i == model.selected ? (model.activeItem ?? item) : item
                 Group {
                     if L.list {
-                        ListRowView(item: item, usage: usage, selected: i == model.selected, layout: L, ns: ns)
+                        ListRowView(item: item, usage: usage, selected: i == model.selected, layout: L, ns: ns,
+                                    idle: model.idle[item.pid] != nil, asleep: model.asleep.contains(item.pid))
                     } else {
                         TileView(item: item, thumb: shown.windowID.flatMap { model.thumbs[$0] },
                                  selected: i == model.selected, layout: L, ns: ns, usage: usage,
-                                 badge: model.grouped ? model.windowCount(item.pid) : 0)
+                                 badge: model.grouped ? model.windowCount(item.pid) : 0,
+                                 idle: model.idle[item.pid] != nil, asleep: model.asleep.contains(item.pid))
                     }
                 }
                 .opacity(model.visible ? 1 : 0)

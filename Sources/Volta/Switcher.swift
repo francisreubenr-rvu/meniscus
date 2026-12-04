@@ -54,6 +54,9 @@ final class SwitcherModel: ObservableObject {
     @Published var accents: [NSColor]?
     @Published var system: SystemUsage?
     @Published var usage: [pid_t: AppUsage] = [:]
+    /// Seconds each idle app has been idle (from the background monitor) and which apps are frozen.
+    @Published var idle: [pid_t: TimeInterval] = [:]
+    @Published var asleep: Set<pid_t> = []
     /// Group by app: one tile per app, every window of each app kept here, newest first.
     @Published var grouped = false
     @Published var members: [pid_t: [WindowItem]] = [:]
@@ -205,6 +208,8 @@ final class SwitcherController {
         loaded = true
         lastRaw = items.map { $0.id + "|" + $0.title }
         model.items = group(items)
+        model.idle = IdleMonitor.shared.idleFor
+        model.asleep = Freezer.shared.sleeping
         model.memberIndex = 0
         model.selected = ((pendingDelta % items.count) + items.count) % items.count
         model.lastImpulse = Date()
@@ -238,6 +243,7 @@ final class SwitcherController {
         case 46: act(WindowService.minimize)           // M
         case 4: act(WindowService.hide)                // H
         case 12: act(WindowService.quit)               // Q
+        case 1: toggleSleep()                          // S
         case 50: model.cycleWindow()                   // ` (grouped: next window of the app)
         default: break
         }
@@ -272,9 +278,27 @@ final class SwitcherController {
     private func act(_ action: @escaping (WindowItem) -> Void) {
         guard loaded, let item = model.activeItem else { return }
         model.lastImpulse = Date()
+        // A sleeping app is woken first, then given a moment to answer Accessibility.
+        let wasAsleep = Freezer.shared.wake(item.pid)
+        if wasAsleep { model.asleep = Freezer.shared.sleeping }
         // AX actions can block on a busy app; keep them off the main thread too.
-        listQueue.async { action(item) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refresh() }
+        listQueue.asyncAfter(deadline: .now() + (wasAsleep ? 0.5 : 0)) { action(item) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wasAsleep ? 0.9 : 0.3)) { [weak self] in self?.refresh() }
+    }
+
+    /// Cmd+S: sleep the selected app, or wake it when it is already asleep.
+    private func toggleSleep() {
+        guard loaded, let pid = model.activeItem?.pid else { return }
+        if Freezer.shared.isSleeping(pid) {
+            Freezer.shared.wake(pid)
+            // Relist once the app answers Accessibility again.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refresh() }
+        } else if !Freezer.shared.sleep(pid) {
+            return
+        }
+        model.asleep = Freezer.shared.sleeping
+        model.idle[pid] = nil
+        model.lastImpulse = Date()
     }
 
     private func refresh() {
@@ -303,6 +327,7 @@ final class SwitcherController {
         lastRaw = raw
         let shown = group(items)
         model.items = shown
+        model.asleep = Freezer.shared.sleeping
         model.selected = shown.firstIndex { model.grouped ? $0.pid == keepPID : $0.id == keepID }
             ?? min(keep, shown.count - 1)
         if model.grouped, let m = model.members[shown[model.selected].pid] {

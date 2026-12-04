@@ -9,10 +9,10 @@
 | 0 | Roast-loop bug fixes (see ROAST.md) | done, in this branch |
 | 1 | App insights in the panel (CPU, memory, GPU, uptime, idle time) | done, unverified on 20+ real windows |
 | 2 | Overflow tiers for 20+ apps | done (list tier, group by app), unverified on 20+ real windows |
-| 3 | Idle app management (detect, suggest, act) | in progress (A: notify-only) |
-| 4 | Sleep / wake an app (freeze in place) | in progress (B: ship it) |
+| 3 | Idle app management (detect, suggest, act) | built (A: notify-only). Detection, dimming, tag, menu, notification code compiled; the notification banner and the 2 h threshold were not observed end to end (see section 3) |
+| 4 | Sleep / wake an app (freeze in place) | built (B: ship it). SIGSTOP/SIGCONT of the process tree verified with `ps` on a test tree; panel Cmd+S and tile rendering not exercised on a real third-party app |
 | 5 | Website "Try it" demo | done (C: Option+Tab plus on-screen keys), verified in Chromium dark and light, desktop and 390px |
-| 6 | Crash watchdog that restores system ⌘Tab | in progress |
+| 6 | Crash watchdog that restores system ⌘Tab | done, verified: `kill -9` of the parent made the helper resume the frozen tree and exit. The symbolic hotkey itself was not read back (WindowServer state), only the call was made |
 | 7 | Build 1.2.0 DMG, verify, push | pending |
 
 Decisions (user, 2026-12-04): A notify-only, never auto-quit. B ship sleep with the stated trade-offs. C Option+Tab inside the stage plus on-screen keycaps.
@@ -50,7 +50,19 @@ Plus an optional "Group by app" toggle: one tile per app with a window-count bad
 - Optional automation, off by default: after the threshold, either notify ("Figma idle 3 h · Sleep · Quit · Keep"), or act automatically.
 - Quit is always a normal quit (`terminate`), so apps still ask to save. Never force-quit.
 
-**Decision A:** automatic action, or notify-only?
+**Decision A (user): notify-only.** Volta never sleeps or quits an app on its own.
+
+Status (implemented in `Idle.swift`, `Freezer.swift`, `Views.swift`, `main.swift`):
+
+| Piece | State |
+|---|---|
+| Idle rule | not frontmost for longer than the threshold AND no pass with 1% or more CPU (process tree, cumulative `proc_pid_rusage` time, one pass per 60 s) for the whole threshold. Time Volta has not been watching does not count, so nothing can be idle until Volta has run for a full threshold |
+| Threshold | Prefs value, menu: 30 min, 1 h, 2 h (default), 4 h, Off |
+| Never idle | frontmost app, Volta, Finder, apps that are asleep, apps ticked in the "Never mark idle" submenu, apps with active audio I/O |
+| Audio | CoreAudio process objects (`kAudioProcessPropertyIsRunning`, public since macOS 14.2). Checked: while `afplay` played, its pid appeared in the list. The flag is also set for apps holding the microphone, which errs toward "not idle". It says audio I/O is running, not that sound is audible, and not downloads. Below macOS 14.2 only the CPU rule applies |
+| Panel | idle tiles dimmed, `IDLE 3H` in the caption stats, `⌘S` sleep (or wake) and `⌘Q` quit in the key hints |
+| Notify | Prefs toggle "Notify about idle apps", default off. Permission is requested only when it is switched on. One notification per idle episode: "<App> idle 3h" with Sleep, Quit, Keep. Quit is `terminate()`. Keep ignores the app until it is next activated |
+| Not verified | the notification banner and its action buttons (needs the installed, signed app and a user grant); a real 2 h idle period |
 
 ## 4. Sleep and wake
 
@@ -59,7 +71,21 @@ Plus an optional "Group by app" toggle: one tile per app with a window-count bad
 - Trade-offs to accept: a sleeping app's windows beachball if clicked (Volta wakes it first when you switch to it); network connections and calls drop; audio stops. Apple system apps and the frontmost app are never frozen.
 - In the panel: sleeping tiles show a frost overlay and `ASLEEP`; selecting one wakes it automatically.
 
-**Decision B:** ship sleep with these trade-offs, or hide/quit only?
+**Decision B (user): ship sleep with these trade-offs.**
+
+Status:
+
+| Piece | State |
+|---|---|
+| Sleep | `SIGSTOP` to the app and its descendants (process tree read when sleeping), pids kept in memory and mirrored to `~/Library/Application Support/Volta/sleeping.json` |
+| Wake | `SIGCONT` to the same set. Triggers: selecting or committing to the tile (before any Accessibility call), the app becoming frontmost by any route, `⌘S` again, menu "Wake all", Volta quitting |
+| Never frozen | frontmost app, Volta, Finder, Dock, WindowServer, loginwindow, SystemUIServer, ControlCenter, any `com.apple.*` app, non-regular (background) apps |
+| AX safety | window listing and the window-index refresh skip sleeping pids; a sleeping app is shown from its last listing. Close, minimize, hide and quit wake the app first |
+| Panel | frost overlay and `ASLEEP` on the tile and in the caption |
+| Cleanup | quit, SIGTERM, SIGINT, SIGHUP resume every sleeping pid (signal handler reads a plain C array, no locks). A crash is covered by the watchdog (section 6). Launch also resumes anything a previous run left in the state file |
+| Limits | processes spawned between the tree scan and the stop are not frozen. Apps sleeping for a long time lose network connections and timers. Sleeping does not free memory |
+| Verified | tree stop and resume with `ps` (state `T` while asleep, `S` after wake), state file contents, SIGTERM path, tile and caption rendering with injected state |
+| Not verified | `⌘S` on a real third-party GUI app through the event tap; Cmd+Tab selection waking a real app (the only non-Apple GUI apps running here were the user's own, which were not frozen) |
 
 ## 5. Website "Try it" demo
 
@@ -74,4 +100,12 @@ Browsers never receive ⌘Tab (macOS takes it first), so the demo uses keys a pa
 
 ## 6. Crash watchdog
 
-A tiny helper launched alongside Volta re-enables the system ⌘Tab if the main process dies without cleanup. Closes the last item in ROAST.md.
+A tiny helper launched alongside Volta re-enables the system ⌘Tab and resumes sleeping apps if the main process dies without cleanup. Closes the last item in ROAST.md.
+
+| Piece | State |
+|---|---|
+| Design | Volta starts a second copy of its own executable as `Volta --watchdog <pid>` (no UI, no `NSApplication`, `dispatchMain` only). It waits on a `DispatchSource` process-exit source for the parent, then calls the same `setNativeSwitcher(enabled: true)` and sends `SIGCONT` to every pid in `sleeping.json` |
+| Start rules | exits at once if the parent is already gone; started once per run; not started in `--demo` |
+| Clean quit | Volta stops the helper (SIGTERM) so it does not repeat the restore after a later relaunch |
+| Verified | `kill -9` of a process holding a frozen tree: helper resumed both pids, cleared the state file, logged to stderr, exited. `--watchdog 999999` exits 0 immediately. SIGTERM of the parent: pids resumed by the handler, helper gone without a restore. Real `Volta.app` launched and killed with -9: helper present, then restored and exited. `--demo`: no helper |
+| Not verified | that the system hotkey is re-enabled (the setting lives in WindowServer, not in `com.apple.symbolichotkeys`); only the call is made. If a second Volta is running when the first crashes, the helper would re-enable the system switcher under it |

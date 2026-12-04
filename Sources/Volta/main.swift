@@ -3,7 +3,7 @@ import Carbon
 import ServiceManagement
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let controller = SwitcherController()
     lazy var tap = HotkeyTap(controller: controller)
     let permissions = PermissionState()
@@ -19,6 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.demo()
             return
         }
+
+        Freezer.shared.start()
+        IdleMonitor.shared.start()
+        Watchdog.launch()
 
         permissions.tapRunning = AXIsProcessTrusted() && tap.start()
         if permissions.tapRunning { startTracking() } else { showOnboarding() }
@@ -61,6 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         Private.setNativeSwitcher(enabled: true)
+        Freezer.shared.wakeAll()
+        Watchdog.stop()
     }
 
     private var secureInput = false
@@ -95,11 +101,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let image = NSImage(systemSymbolName: "arrow.2.circlepath", accessibilityDescription: "Volta")
         image?.isTemplate = true
         statusItem.button?.image = image
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = self
+        statusItem.menu = menu
         rebuildMenu()
     }
 
+    /// The idle and sleep entries depend on what is running, so the menu is rebuilt each time it opens.
+    func menuNeedsUpdate(_ menu: NSMenu) { rebuildMenu() }
+
     private func rebuildMenu() {
-        let menu = NSMenu()
+        guard let menu = statusItem.menu else { return }
+        menu.removeAllItems()
         let header = NSMenuItem(title: "Volta", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
@@ -111,9 +125,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(toggle("Group by app", Prefs.groupByApp, #selector(toggleGroup)))
         menu.addItem(toggle("Launch at login", SMAppService.mainApp.status == .enabled, #selector(toggleLogin)))
         menu.addItem(.separator())
+
+        let idleMenu = NSMenu()
+        idleMenu.autoenablesItems = false
+        for (seconds, title) in [(1800.0, "30 minutes"), (3600, "1 hour"), (7200, "2 hours"), (14400, "4 hours"), (0, "Off")] {
+            let item = NSMenuItem(title: title, action: #selector(setIdleThreshold(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = seconds
+            item.state = Prefs.idleThreshold == seconds ? .on : .off
+            idleMenu.addItem(item)
+        }
+        let idleItem = NSMenuItem(title: "Mark apps idle after", action: nil, keyEquivalent: "")
+        idleItem.submenu = idleMenu
+        menu.addItem(idleItem)
+        menu.addItem(toggle("Notify about idle apps", Prefs.notifyIdle, #selector(toggleNotifyIdle)))
+
+        let allowMenu = NSMenu()
+        allowMenu.autoenablesItems = false
+        let allow = Set(Prefs.idleAllow)
+        let apps = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil && $0.processIdentifier != getpid() }
+            .sorted { ($0.localizedName ?? "").localizedCaseInsensitiveCompare($1.localizedName ?? "") == .orderedAscending }
+        for app in apps {
+            let item = NSMenuItem(title: app.localizedName ?? app.bundleIdentifier ?? "App",
+                                  action: #selector(toggleIdleAllow(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = app.bundleIdentifier
+            item.state = allow.contains(app.bundleIdentifier ?? "") ? .on : .off
+            allowMenu.addItem(item)
+        }
+        let allowItem = NSMenuItem(title: "Never mark idle", action: nil, keyEquivalent: "")
+        allowItem.submenu = allowMenu
+        menu.addItem(allowItem)
+
+        let wake = NSMenuItem(title: "Wake all", action: #selector(wakeAll), keyEquivalent: "")
+        wake.target = self
+        wake.isEnabled = !Freezer.shared.sleeping.isEmpty
+        menu.addItem(wake)
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Permissions…", action: #selector(showOnboarding), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Volta", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        statusItem.menu = menu
+    }
+
+    @objc private func setIdleThreshold(_ sender: NSMenuItem) {
+        guard let seconds = sender.representedObject as? Double else { return }
+        Prefs.idleThreshold = seconds
+        rebuildMenu()
+    }
+
+    @objc private func toggleNotifyIdle() {
+        if Prefs.notifyIdle {
+            Prefs.notifyIdle = false
+        } else {
+            // Permission is requested here, the first time the user asks for notifications.
+            Prefs.notifyIdle = true
+            IdleMonitor.shared.requestNotifications { granted in
+                if !granted { Prefs.notifyIdle = false }
+            }
+        }
+        rebuildMenu()
+    }
+
+    @objc private func toggleIdleAllow(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        var list = Prefs.idleAllow
+        if let i = list.firstIndex(of: id) { list.remove(at: i) } else { list.append(id) }
+        Prefs.idleAllow = list
+        rebuildMenu()
+    }
+
+    @objc private func wakeAll() {
+        Freezer.shared.wakeAll()
+        rebuildMenu()
     }
 
     private func toggle(_ title: String, _ on: Bool, _ action: Selector) -> NSMenuItem {
@@ -172,13 +255,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// Helper mode: `Volta --watchdog <pid>` watches that process and restores ⌘Tab and sleeping apps if it dies.
+// It shows no UI and never reaches the app setup below.
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--watchdog",
+   let parent = pid_t(CommandLine.arguments[2]) {
+    Watchdog.run(parent: parent)
+}
+
 // A previous crash can leave the system switcher disabled; restore it until our tap is live.
 Private.setNativeSwitcher(enabled: true)
 
-// Restore the system switcher if we are killed rather than quit.
+// Restore the system switcher and resume sleeping apps if we are killed rather than quit.
 for sig in [SIGTERM, SIGINT, SIGHUP] {
     signal(sig) { _ in
         Private.setNativeSwitcher(enabled: true)
+        Freezer.emergencyWake()
+        Watchdog.stop()
         exit(0)
     }
 }

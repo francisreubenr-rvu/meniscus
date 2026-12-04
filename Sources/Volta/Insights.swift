@@ -41,7 +41,7 @@ final class Insights {
     private var prevTicks: (busy: UInt64, total: UInt64)?
     private var prevProc: [pid_t: UInt64] = [:]
     private var prevTime: UInt64 = 0
-    private let timebase: mach_timebase_info_data_t = {
+    static let timebase: mach_timebase_info_data_t = {
         var t = mach_timebase_info_data_t()
         mach_timebase_info(&t)
         return t
@@ -109,32 +109,20 @@ final class Insights {
             cpu: systemCPU(), gpu: Self.gpuUtilization(), pressure: Self.pressure(),
             hot: ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue)
 
-        // Process tree: pid -> children, from every pid's parent.
-        var children: [pid_t: [pid_t]] = [:]
-        for pid in Self.allPIDs() {
-            var info = proc_bsdinfo()
-            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-            if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size {
-                children[pid_t(info.pbi_ppid), default: []].append(pid)
-            }
-        }
+        let children = Self.childMap()
 
         var snapshot: [pid_t: (mem: UInt64, cpu: UInt64)] = [:]
         var apps: [pid_t: AppUsage] = [:]
         let elapsed = prevTime == 0 ? 0 : Double(now &- prevTime)
         for root in Set(pids) {
-            var tree: [pid_t] = [], stack = [root]
-            while let p = stack.popLast() {
-                tree.append(p)
-                stack.append(contentsOf: children[p] ?? [])
-            }
+            let tree = Self.tree(of: root, children: children)
             var mem: UInt64 = 0, deltaNs = 0.0
             for p in tree {
-                if snapshot[p] == nil, let u = usage(p) { snapshot[p] = u }
+                if snapshot[p] == nil, let u = Self.usage(p) { snapshot[p] = u }
                 guard let u = snapshot[p] else { continue }
                 mem += u.mem
                 if let before = prevProc[p], u.cpu >= before {
-                    deltaNs += Double(u.cpu - before) * Double(timebase.numer) / Double(timebase.denom)
+                    deltaNs += Double(u.cpu - before) * Double(Self.timebase.numer) / Double(Self.timebase.denom)
                 }
             }
             let hadBefore = prevProc[root] != nil && elapsed > 0
@@ -150,7 +138,8 @@ final class Insights {
         }
     }
 
-    private func usage(_ pid: pid_t) -> (mem: UInt64, cpu: UInt64)? {
+    /// Footprint and cumulative CPU time (mach ticks) of one process.
+    static func usage(_ pid: pid_t) -> (mem: UInt64, cpu: UInt64)? {
         var info = rusage_info_v4()
         let rc = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
@@ -186,7 +175,30 @@ final class Insights {
 
     // MARK: system readings
 
-    private static func allPIDs() -> [pid_t] {
+    /// Process tree as parent pid -> child pids, read from every process's parent.
+    static func childMap() -> [pid_t: [pid_t]] {
+        var children: [pid_t: [pid_t]] = [:]
+        for pid in allPIDs() {
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size {
+                children[pid_t(info.pbi_ppid), default: []].append(pid)
+            }
+        }
+        return children
+    }
+
+    /// `root` followed by all of its descendants.
+    static func tree(of root: pid_t, children: [pid_t: [pid_t]]) -> [pid_t] {
+        var tree: [pid_t] = [], stack = [root]
+        while let p = stack.popLast() {
+            tree.append(p)
+            stack.append(contentsOf: children[p] ?? [])
+        }
+        return tree
+    }
+
+    static func allPIDs() -> [pid_t] {
         let count = proc_listallpids(nil, 0)
         guard count > 0 else { return [] }
         var buffer = [pid_t](repeating: 0, count: Int(count) + 64)
