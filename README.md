@@ -71,7 +71,7 @@ git clone https://github.com/francisreubenr-rvu/takeoff
 cd takeoff && ./build.sh
 ```
 
-Produces `build/TakeOff.app` and `dist/TakeOff.dmg`. Each local build is ad-hoc signed with a new signature, so re-grant Accessibility after rebuilding. `TakeOff --demo` shows the panel cycling on its own for visual checks.
+Produces `build/TakeOff.app` and `dist/TakeOff.dmg`. Builds are ad-hoc signed by default, so Accessibility must be granted again after each rebuild. To keep the grant, sign with your own identity: `SIGN_IDENTITY="Apple Development: ..." ./build.sh` (list yours with `security find-identity -v -p codesigning`). `TakeOff --demo` shows the panel cycling on its own for visual checks.
 
 ## How it works
 
