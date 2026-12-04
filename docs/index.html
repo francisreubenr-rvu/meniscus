@@ -163,6 +163,8 @@ kbd { font: inherit; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 64px 1fr; gap: 24px; padding: 20px 0; border-bottom: 1px solid var(--hair); }
 .steps li::before { content: "0" counter(s); color: var(--ink-3); font-size: 11px; letter-spacing: .14em; padding-top: 4px; }
 .steps p { color: var(--ink-2); }
+.steps li > * { min-width: 0; }
+.steps pre { grid-column: 2; }
 .steps strong { color: var(--ink); font-weight: 500; }
 code, pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
 pre {
