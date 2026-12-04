@@ -25,6 +25,22 @@ enum Private {
     private static let remoteToken = sym("_AXUIElementCreateWithRemoteToken", RemoteTokenFn.self)
     private static let getPSN = sym("GetProcessForPID", GetPSNFn.self)
     private static let setFront = sym("_SLPSSetFrontProcessWithOptions", SetFrontFn.self)
+    private typealias ConnFn = @convention(c) () -> Int32
+    private typealias SpacesFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private static let mainConnection = sym("SLSMainConnectionID", ConnFn.self)
+    private static let copySpaces = sym("SLSCopySpacesForWindows", SpacesFn.self)
+
+    /// Of `ids`, the windows that belong to at least one Space. A window an app closed but kept
+    /// alive (ordered out for reuse) still exists in the window server, yet sits on no Space.
+    /// If the private call is unavailable every id is kept, which is the pre-1.2.1 behavior.
+    static func onSomeSpace(_ ids: Set<CGWindowID>) -> Set<CGWindowID> {
+        guard let mainConnection, let copySpaces else { return ids }
+        let cid = mainConnection()
+        return ids.filter { id in
+            let spaces = copySpaces(cid, 7, [id] as CFArray)?.takeRetainedValue() as? [Any] ?? []
+            return !spaces.isEmpty
+        }
+    }
 
     static func windowID(_ element: AXUIElement) -> CGWindowID? {
         guard let fn = getWindow else { return nil }
@@ -216,6 +232,12 @@ final class WindowIndex {
                 lock.unlock()
                 if !known { wanted[pid, default: []].insert(id) }
             }
+            // Closed-but-retained windows are on no Space: never resolve or keep them.
+            alive = Private.onSomeSpace(alive)
+            wanted = wanted.compactMapValues { ids in
+                let kept = ids.intersection(alive)
+                return kept.isEmpty ? nil : kept
+            }
 
             var foundAny = false
             for (pid, ids) in wanted {
@@ -296,7 +318,9 @@ enum WindowService {
         for (i, w) in info.enumerated() where (w[kCGWindowLayer as String] as? Int) == 0 {
             if let n = w[kCGWindowNumber as String] as? Int { zOrder[CGWindowID(n)] = i }
         }
-        let alive = Set(zOrder.keys)
+        // Only windows on a Space: an app's closed-but-retained window must not reappear via the
+        // other-Space lookup.
+        let alive = Private.onSomeSpace(Set(zOrder.keys))
 
         let me = getpid()
         let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier

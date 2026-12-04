@@ -283,7 +283,10 @@ final class SwitcherController {
         if wasAsleep { model.asleep = Freezer.shared.sleeping }
         // AX actions can block on a busy app; keep them off the main thread too.
         listQueue.asyncAfter(deadline: .now() + (wasAsleep ? 0.5 : 0)) { action(item) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (wasAsleep ? 0.9 : 0.3)) { [weak self] in self?.refresh() }
+        // Apps can take a moment to drop a closed window, so look again a little later.
+        for delay in wasAsleep ? [0.9, 1.6] : [0.3, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.refresh() }
+        }
     }
 
     /// Cmd+S: sleep the selected app, or wake it when it is already asleep.

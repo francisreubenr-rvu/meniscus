@@ -42,7 +42,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - --identifier app.takeoff.switcher "$APP"
+codesign --force --deep --sign "${SIGN_IDENTITY:--}" --identifier app.takeoff.switcher "$APP"
 
 # DMG with drag-to-Applications layout
 STAGE=build/dmg

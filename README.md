@@ -8,9 +8,9 @@
 A free, open-source window switcher for macOS, in a pane of frosted glass.</p>
 
 <p align="center">
-  <a href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/TakeOff.dmg"><b>DOWNLOAD FOR MAC</b></a>
+  <a href="https://github.com/francisreubenr-rvu/takeoff/releases/latest/download/TakeOff.dmg"><b>DOWNLOAD FOR MAC</b></a>
   &nbsp;·&nbsp;
-  <a href="https://francisreubenr-rvu.github.io/meniscus/"><b>WEBSITE</b></a>
+  <a href="https://francisreubenr-rvu.github.io/takeoff/"><b>WEBSITE</b></a>
   &nbsp;·&nbsp;
   <a href="LICENSE"><b>MIT LICENSE</b></a>
 </p>
@@ -52,7 +52,7 @@ macOS ⌘Tab switches apps, not windows. With two windows of the same app open, 
 
 ## Install
 
-1. Download [TakeOff.dmg](https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/TakeOff.dmg), open it and drag TakeOff into Applications.
+1. Download [TakeOff.dmg](https://github.com/francisreubenr-rvu/takeoff/releases/latest/download/TakeOff.dmg), open it and drag TakeOff into Applications.
 2. TakeOff is not notarized, so macOS blocks the first launch. Open **System Settings › Privacy & Security** and click **Open Anyway**, or run:
    ```bash
    xattr -dr com.apple.quarantine /Applications/TakeOff.app
@@ -67,7 +67,7 @@ The system switcher is turned off while TakeOff runs and restored when it quits.
 ## Build from source
 
 ```bash
-git clone https://github.com/francisreubenr-rvu/meniscus
+git clone https://github.com/francisreubenr-rvu/takeoff
 cd takeoff && ./build.sh
 ```
 
