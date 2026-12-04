@@ -80,6 +80,14 @@ enum Prefs {
         get { d.object(forKey: "matchWallpaper") == nil ? true : d.bool(forKey: "matchWallpaper") }
         set { d.set(newValue, forKey: "matchWallpaper") }
     }
+    static var insights: Bool {
+        get { d.object(forKey: "insights") == nil ? true : d.bool(forKey: "insights") }
+        set { d.set(newValue, forKey: "insights") }
+    }
+    static var groupByApp: Bool {
+        get { d.bool(forKey: "groupByApp") }
+        set { d.set(newValue, forKey: "groupByApp") }
+    }
 }
 
 // MARK: - AX helpers

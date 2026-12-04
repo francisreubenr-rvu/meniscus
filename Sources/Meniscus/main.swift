@@ -107,6 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(toggle("Window previews", Prefs.previews, #selector(togglePreviews)))
         menu.addItem(toggle("Include apps without windows", Prefs.windowless, #selector(toggleWindowless)))
         menu.addItem(toggle("Match wallpaper", Prefs.matchWallpaper, #selector(toggleWallpaper)))
+        menu.addItem(toggle("Show usage stats", Prefs.insights, #selector(toggleInsights)))
+        menu.addItem(toggle("Group by app", Prefs.groupByApp, #selector(toggleGroup)))
         menu.addItem(toggle("Launch at login", SMAppService.mainApp.status == .enabled, #selector(toggleLogin)))
         menu.addItem(.separator())
         menu.addItem(withTitle: "Permissions…", action: #selector(showOnboarding), keyEquivalent: "").target = self
@@ -129,6 +131,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleWallpaper() {
         Prefs.matchWallpaper.toggle()
+        rebuildMenu()
+    }
+
+    @objc private func toggleInsights() {
+        Prefs.insights.toggle()
+        rebuildMenu()
+    }
+
+    @objc private func toggleGroup() {
+        Prefs.groupByApp.toggle()
         rebuildMenu()
     }
 

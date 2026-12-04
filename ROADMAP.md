@@ -7,12 +7,15 @@
 | # | Item | Status |
 |---|---|---|
 | 0 | Roast-loop bug fixes (see ROAST.md) | done, in this branch |
-| 1 | App insights in the panel (CPU, memory, GPU, uptime, idle time) | planned |
-| 2 | Overflow tiers for 20+ apps | step-down sizing done; list tier planned |
-| 3 | Idle app management (detect, suggest, act) | planned, needs decision A |
-| 4 | Sleep / wake an app (freeze in place) | planned, needs decision B |
-| 5 | Website "Try it" demo | planned, needs decision C |
-| 6 | Crash watchdog that restores system ⌘Tab | planned |
+| 1 | App insights in the panel (CPU, memory, GPU, uptime, idle time) | done, unverified on 20+ real windows |
+| 2 | Overflow tiers for 20+ apps | done (list tier, group by app), unverified on 20+ real windows |
+| 3 | Idle app management (detect, suggest, act) | in progress (A: notify-only) |
+| 4 | Sleep / wake an app (freeze in place) | in progress (B: ship it) |
+| 5 | Website "Try it" demo | done (C: Option+Tab plus on-screen keys), verified in Chromium dark and light, desktop and 390px |
+| 6 | Crash watchdog that restores system ⌘Tab | in progress |
+| 7 | Build 1.2.0 DMG, verify, push | pending |
+
+Decisions (user, 2026-12-04): A notify-only, never auto-quit. B ship sleep with the stated trade-offs. C Option+Tab inside the stage plus on-screen keycaps.
 
 ## 1. Insights: filling the empty space
 

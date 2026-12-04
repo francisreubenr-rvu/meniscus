@@ -5,19 +5,24 @@ import SwiftUI
 
 struct GridLayout {
     static let pad: CGFloat = 22
-    static let captionH: CGFloat = 46
+    static let captionH: CGFloat = 62
     static let gap: CGFloat = 16
-    static let minInner: CGFloat = 400
+    /// Wide enough for the stats strip when it is on.
+    static var minInner: CGFloat { Prefs.insights ? 720 : 400 }
 
     var columns = 1
     var rows = 1
     var cell = CGSize(width: 104, height: 104)
     var spacing: CGFloat = 6
     var thumbs = false
+    /// List tier: rows instead of tiles, scrolling once the rows exceed `maxGridHeight`.
+    var list = false
+    var maxGridHeight = CGFloat.infinity
 
+    private var naturalHeight: CGFloat { CGFloat(rows) * cell.height + CGFloat(rows - 1) * spacing }
     var gridSize: CGSize {
         CGSize(width: CGFloat(columns) * cell.width + CGFloat(columns - 1) * spacing,
-               height: CGFloat(rows) * cell.height + CGFloat(rows - 1) * spacing)
+               height: min(naturalHeight, maxGridHeight))
     }
     var innerWidth: CGFloat { max(gridSize.width, Self.minInner) }
     var panelSize: CGSize {
@@ -31,8 +36,9 @@ struct GridLayout {
     func center(_ i: Int) -> CGPoint {
         let c = i % max(columns, 1), r = i / max(columns, 1)
         let ox = Self.pad + (innerWidth - gridSize.width) / 2
+        let y = Self.pad + CGFloat(r) * (cell.height + spacing) + cell.height / 2
         return CGPoint(x: ox + CGFloat(c) * (cell.width + spacing) + cell.width / 2,
-                       y: Self.pad + CGFloat(r) * (cell.height + spacing) + cell.height / 2)
+                       y: min(y, Self.pad + gridSize.height - cell.height / 2))
     }
 }
 
@@ -46,6 +52,12 @@ final class SwitcherModel: ObservableObject {
     @Published var layout = GridLayout()
     @Published var pointer: CGPoint?
     @Published var accents: [NSColor]?
+    @Published var system: SystemUsage?
+    @Published var usage: [pid_t: AppUsage] = [:]
+    /// Group by app: one tile per app, every window of each app kept here, newest first.
+    @Published var grouped = false
+    @Published var members: [pid_t: [WindowItem]] = [:]
+    @Published var memberIndex = 0
 
     var lastImpulse = Date.distantPast
     var onActivate: ((Int) -> Void)?
@@ -54,12 +66,31 @@ final class SwitcherModel: ObservableObject {
 
     var selectedItem: WindowItem? { items.indices.contains(selected) ? items[selected] : nil }
 
+    /// The window a commit goes to: the selected tile, or in grouped mode the chosen window of that app.
+    var activeItem: WindowItem? {
+        guard let s = selectedItem else { return nil }
+        guard grouped, let m = members[s.pid], !m.isEmpty else { return s }
+        return m[min(memberIndex, m.count - 1)]
+    }
+
+    func windowCount(_ pid: pid_t) -> Int {
+        if grouped { return members[pid]?.filter { $0.axWindow != nil }.count ?? 0 }
+        return items.filter { $0.pid == pid && $0.axWindow != nil }.count
+    }
+
+    func cycleWindow() {
+        guard grouped, let s = selectedItem, let m = members[s.pid], m.count > 1 else { return }
+        memberIndex = (memberIndex + 1) % m.count
+        lastImpulse = Date()
+    }
+
     /// Ripple energy: 1 at the moment of a selection change, decaying to 0.
     func energy(at date: Date) -> Double { exp(-max(0, date.timeIntervalSince(lastImpulse)) * 3.0) }
 
     func select(_ i: Int) {
         guard items.indices.contains(i), i != selected else { return }
         lastImpulse = Date()
+        memberIndex = 0
         withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { selected = i }
     }
 
@@ -125,13 +156,20 @@ final class SwitcherController {
     private var loaded = false
     private var pendingCommit = false
     private var showEarly = false
+    private var lastRaw: [String] = []
 
     func setup() {
         host = FirstMouseHostingView(rootView: SwitcherView(model: model))
         panel = SwitcherPanel(view: host)
         model.onActivate = { [weak self] i in
+            if self?.model.selected != i { self?.model.memberIndex = 0 }
             self?.model.selected = i
             self?.commit()
+        }
+        Insights.shared.trackActivation()
+        Insights.shared.onSample = { [weak self] system, apps in
+            self?.model.system = system
+            self?.model.usage = apps
         }
     }
 
@@ -165,7 +203,9 @@ final class SwitcherController {
         guard token == session else { return }
         guard !items.isEmpty else { isActive = false; return }
         loaded = true
-        model.items = items
+        lastRaw = items.map { $0.id + "|" + $0.title }
+        model.items = group(items)
+        model.memberIndex = 0
         model.selected = ((pendingDelta % items.count) + items.count) % items.count
         model.lastImpulse = Date()
         applyLayout()
@@ -198,6 +238,7 @@ final class SwitcherController {
         case 46: act(WindowService.minimize)           // M
         case 4: act(WindowService.hide)                // H
         case 12: act(WindowService.quit)               // Q
+        case 50: model.cycleWindow()                   // ` (grouped: next window of the app)
         default: break
         }
     }
@@ -205,7 +246,7 @@ final class SwitcherController {
     func commit() {
         guard loaded else { pendingCommit = true; return }
         showWork?.cancel()
-        let item = model.selectedItem
+        let item = model.activeItem
         loaded = false
         dismiss()
         if let item { WindowService.focus(item) }
@@ -229,7 +270,7 @@ final class SwitcherController {
     // MARK: private
 
     private func act(_ action: @escaping (WindowItem) -> Void) {
-        guard loaded, let item = model.selectedItem else { return }
+        guard loaded, let item = model.activeItem else { return }
         model.lastImpulse = Date()
         // AX actions can block on a busy app; keep them off the main thread too.
         listQueue.async { action(item) }
@@ -253,19 +294,44 @@ final class SwitcherController {
     private func replace(_ items: [WindowItem]) {
         let keep = model.selected
         let keepID = model.selectedItem?.id
+        let keepPID = model.selectedItem?.pid
+        let activeID = model.activeItem?.id
         guard !items.isEmpty else { cancel(); return }
         // Compare titles too, so a window renamed while the panel is open updates its caption.
-        if items.map({ $0.id + "|" + $0.title }) == model.items.map({ $0.id + "|" + $0.title }) { return }
-        model.items = items
-        model.selected = items.firstIndex { $0.id == keepID } ?? min(keep, items.count - 1)
+        let raw = items.map { $0.id + "|" + $0.title }
+        if raw == lastRaw { return }
+        lastRaw = raw
+        let shown = group(items)
+        model.items = shown
+        model.selected = shown.firstIndex { model.grouped ? $0.pid == keepPID : $0.id == keepID }
+            ?? min(keep, shown.count - 1)
+        if model.grouped, let m = model.members[shown[model.selected].pid] {
+            model.memberIndex = m.firstIndex { $0.id == activeID } ?? 0
+        }
         applyLayout()
         position()
         loadThumbnails()
+        if panelShown && Prefs.insights { Insights.shared.update(pids: Array(Set(shown.map(\.pid)))) }
+    }
+
+    /// Group by app: one tile per app (its most recent window), all windows kept for cycling.
+    private func group(_ items: [WindowItem]) -> [WindowItem] {
+        model.grouped = Prefs.groupByApp
+        guard model.grouped else { model.members = [:]; return items }
+        var order: [pid_t] = []
+        var byApp: [pid_t: [WindowItem]] = [:]
+        for item in items {
+            if byApp[item.pid] == nil { order.append(item.pid) }
+            byApp[item.pid, default: []].append(item)
+        }
+        model.members = byApp
+        return order.compactMap { byApp[$0]?.first }
     }
 
     private func present() {
         guard isActive, !panelShown else { return }
         panelShown = true
+        if Prefs.insights { Insights.shared.start(pids: Array(Set(model.items.map(\.pid)))) }
         model.resetHover()
         position()
         if Prefs.matchWallpaper {
@@ -280,9 +346,12 @@ final class SwitcherController {
         guard panelShown else { return }
         panelShown = false
         model.visible = false
+        Insights.shared.stop()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
             guard let self, !self.panelShown else { return }
             self.panel.orderOut(nil)
+            self.model.system = nil
+            self.model.usage = [:]
         }
     }
 
@@ -302,14 +371,20 @@ final class SwitcherController {
         let chrome = 2 * (GridLayout.pad + SwitcherView.outer)
         let maxW = screen.visibleFrame.width * 0.86 - chrome
         let maxH = screen.visibleFrame.height * 0.8 - chrome - GridLayout.gap - GridLayout.captionH
-        var L = GridLayout()
-        for (i, s) in sizes.enumerated() {
-            L.cell = s.cell; L.spacing = s.spacing; L.thumbs = s.thumbs
+        func fit(_ s: (cell: CGSize, spacing: CGFloat, thumbs: Bool), list: Bool) -> GridLayout {
+            var L = GridLayout()
+            L.cell = s.cell; L.spacing = s.spacing; L.thumbs = s.thumbs; L.list = list
             let maxCols = max(1, Int((maxW + s.spacing) / (s.cell.width + s.spacing)))
-            L.columns = max(1, min(model.items.count, maxCols))
+            // List tier: only as many columns as the height needs, so rows stay narrow.
+            let needed = Int(ceil(Double(model.items.count) * Double(s.cell.height + s.spacing) / Double(max(maxH, 3 * s.cell.height) + s.spacing)))
+            L.columns = max(1, min(model.items.count, list ? min(maxCols, needed) : maxCols))
             L.rows = Int(ceil(Double(model.items.count) / Double(L.columns)))
-            if L.gridSize.height <= maxH || i == sizes.count - 1 { break }
+            return L
         }
+        // Last resort when even 64pt icons overflow: compact rows, scrolling if they still do not fit.
+        let rows = (cell: CGSize(width: 400, height: 28), spacing: CGFloat(2), thumbs: false)
+        var L = sizes.lazy.map { fit($0, list: false) }.first { $0.gridSize.height <= maxH } ?? fit(rows, list: true)
+        if L.list { L.maxGridHeight = max(maxH, 3 * rows.cell.height) }
         model.layout = L
         let size = L.windowSize
         host.frame = CGRect(origin: .zero, size: size)
@@ -325,7 +400,7 @@ final class SwitcherController {
 
     private func loadThumbnails() {
         guard model.layout.thumbs else { return }
-        let ids = model.items.compactMap(\.windowID)
+        let ids = (model.grouped ? model.members.values.flatMap { $0 } : model.items).compactMap(\.windowID)
         for id in ids where model.thumbs[id] == nil {
             if let cached = Thumbnails.cache[id] { model.thumbs[id] = NSImage(cgImage: cached, size: .zero) }
         }
