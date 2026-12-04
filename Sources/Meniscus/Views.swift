@@ -93,80 +93,150 @@ struct LiquidShape: Shape {
     }
 }
 
+// MARK: - Finish
+
+/// The panel's material, per system appearance.
+/// Dark: smoked fluted glass with ember and deep-blue light blooming through the ribs.
+/// Light: a thick, milky frosted-acrylic slab whose edges catch a pastel iridescence.
+struct Finish {
+    let dark: Bool
+    /// Two colours sampled from the wallpaper; when present they replace the default light.
+    var accents: [NSColor]? = nil
+
+    private func pastel(_ c: NSColor, _ amount: CGFloat) -> Color {
+        Color(nsColor: c.blended(withFraction: amount, of: NSColor(srgbRed: 0.98, green: 0.98, blue: 0.985, alpha: 1)) ?? c)
+    }
+
+    var material: NSVisualEffectView.Material { dark ? .hudWindow : .fullScreenUI }
+    var body: Color {
+        dark ? Color(red: 0.04, green: 0.045, blue: 0.05).opacity(0.46) : Palette.ice.opacity(0.26)
+    }
+    /// Colours of the light caught inside the slab's edge.
+    var spectrum: [Color] {
+        if let a = accents, a.count == 2 {
+            return dark
+                ? [Color(nsColor: a[0]), pastel(a[0], 0.3), Color(nsColor: a[1]), pastel(a[1], 0.3), Color(nsColor: a[0])]
+                : [pastel(a[0], 0.6), pastel(a[1], 0.6), Palette.ice, pastel(a[0], 0.45), pastel(a[1], 0.7), pastel(a[0], 0.6)]
+        }
+        return dark
+            ? [Color(red: 1.0, green: 0.47, blue: 0.15), Color(red: 0.98, green: 0.63, blue: 0.32),
+               Color(red: 0.1, green: 0.34, blue: 0.74), Color(red: 0.2, green: 0.5, blue: 0.92),
+               Color(red: 1.0, green: 0.47, blue: 0.15)]
+            : [Color(red: 1.0, green: 0.79, blue: 0.92), Color(red: 0.82, green: 0.8, blue: 1.0),
+               Color(red: 0.74, green: 0.96, blue: 0.92), Color(red: 1.0, green: 0.97, blue: 0.76),
+               Color(red: 1.0, green: 0.83, blue: 0.79), Color(red: 1.0, green: 0.79, blue: 0.92)]
+    }
+    var edgeGlow: Double { dark ? 0.16 : 0.9 }
+    /// Soft light drifting behind the ribs.
+    var blooms: [Color] {
+        if let a = accents, a.count == 2 {
+            return dark ? a.map { Color(nsColor: $0).opacity(0.36) } : a.map { pastel($0, 0.55).opacity(0.3) }
+        }
+        return dark ? [Color(red: 1.0, green: 0.45, blue: 0.12).opacity(0.36), Color(red: 0.08, green: 0.36, blue: 0.85).opacity(0.36)]
+             : [Color(red: 0.74, green: 0.96, blue: 0.9).opacity(0.22), Color(red: 1.0, green: 0.8, blue: 0.92).opacity(0.22)]
+    }
+    var hairline: Color { dark ? Palette.ice.opacity(0.2) : Palette.ice.opacity(0.95) }
+    var ribLight: Color { dark ? Palette.ice.opacity(0.06) : Palette.ice.opacity(0.32) }
+    var ribShade: Color { dark ? Color.black.opacity(0.22) : Color(red: 0.35, green: 0.37, blue: 0.4).opacity(0.05) }
+    var pocket: Color { dark ? Palette.ice.opacity(0.08) : Color(red: 0.1, green: 0.11, blue: 0.12).opacity(0.055) }
+    var shadow: (Color, CGFloat, CGFloat) { dark ? (.black.opacity(0.55), 40, 20) : (.black.opacity(0.16), 28, 16) }
+}
+
 // MARK: - Glass
 
 struct VisualEffect: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .fullScreenUI
+    var material: NSVisualEffectView.Material
+    var dark: Bool
     func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
-        v.material = material
         v.blendingMode = .behindWindow
         v.state = .active
-        v.appearance = NSAppearance(named: .aqua)
+        updateNSView(v, context: context)
         return v
     }
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
-}
-
-/// Deep frost: a heavy behind-window blur, with Liquid Glass refraction layered on top where available.
-struct GlassFill<S: Shape>: View {
-    let shape: S
-    var body: some View {
-        ZStack {
-            VisualEffect().clipShape(shape)
-            if #available(macOS 26.0, *) {
-                Color.clear.glassEffect(.regular, in: shape)
-            }
-        }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {
+        v.material = material
+        v.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     }
 }
 
 struct LiquidBackdrop: View {
     @ObservedObject var model: SwitcherModel
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let finish = Finish(dark: scheme == .dark, accents: Prefs.matchWallpaper ? model.accents : nil)
         TimelineView(.animation(minimumInterval: nil, paused: !model.visible)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             let energy = model.energy(at: ctx.date)
             let shape = LiquidShape(time: t, energy: energy,
                                     focus: model.layout.center(model.selected), pointer: model.pointer)
             ZStack {
-                GlassFill(shape: shape)
-                    .shadow(color: .black.opacity(0.26), radius: 30, y: 16)
-                // Milky ice body.
-                shape.fill(Palette.ice.opacity(0.2))
+                // Deep frost, then Liquid Glass refraction where the OS has it.
+                ZStack {
+                    VisualEffect(material: finish.material, dark: finish.dark).clipShape(shape)
+                    if #available(macOS 26.0, *) {
+                        Color.clear.glassEffect(.regular, in: shape)
+                    }
+                }
+                .shadow(color: finish.shadow.0, radius: finish.shadow.1, y: finish.shadow.2)
+
+                shape.fill(finish.body)
+                blooms(t, finish).clipShape(shape)
+                ribs(finish).clipShape(shape)
                 Image(nsImage: FrostGrain.image).resizable(resizingMode: .tile)
-                    .blendMode(.overlay)
+                    .blendMode(.overlay).opacity(finish.dark ? 0.6 : 1)
                     .clipShape(shape)
-                    .allowsHitTesting(false)
-                sheen(t).clipShape(shape)
-                // Frozen rim glow, brighter right after a selection change.
-                shape.stroke(Palette.ice.opacity(0.4 + 0.45 * energy), lineWidth: 5)
-                    .blur(radius: 6)
-                // Crisp specular edge whose highlight slowly circles the rim.
-                shape.stroke(
-                    AngularGradient(colors: [Palette.ice.opacity(0.95), Palette.ice.opacity(0.25), Palette.ice.opacity(0.05),
-                                             Palette.ice.opacity(0.35), Palette.ice.opacity(0.8), Palette.ice.opacity(0.95)],
-                                    center: .center, angle: .degrees(t * 22)),
-                    lineWidth: 1.2)
+
+                // Iridescent light trapped in the slab's edge, slowly turning; flares on selection.
+                shape.stroke(AngularGradient(colors: finish.spectrum, center: .center, angle: .degrees(t * 14)),
+                             lineWidth: 18)
+                    .blur(radius: 16)
+                    .opacity(finish.edgeGlow * (0.85 + 0.3 * energy))
+                    .clipShape(shape)
+                    .blendMode(finish.dark ? .plusLighter : .normal)
+
+                // Bevel: bright upper lip, hairline all round.
+                shape.stroke(LinearGradient(colors: [finish.hairline, finish.hairline.opacity(0.25)],
+                                            startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
         }
     }
 
-    /// Slow drifting light through the ice: white, no hue.
-    private func sheen(_ t: Double) -> some View {
+    /// Two soft lights drifting slowly behind the glass.
+    private func blooms(_ t: Double, _ f: Finish) -> some View {
         Canvas { ctx, size in
-            for k in 0..<3 {
+            for (k, color) in f.blooms.enumerated() {
                 let fk = Double(k)
-                let x = size.width * (0.5 + 0.4 * sin(t * 0.21 + fk * 2.1))
-                let y = size.height * (0.5 + 0.35 * cos(t * 0.17 + fk * 1.3))
-                let r = max(size.width, size.height) * 0.36
-                ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r * 0.6, width: 2 * r, height: 1.2 * r)),
-                         with: .radialGradient(Gradient(colors: [Palette.ice.opacity(0.22), .clear]),
+                let x = size.width * (0.5 + 0.32 * sin(t * 0.16 + fk * 2.6))
+                let y = size.height * (0.55 + 0.25 * cos(t * 0.13 + fk * 1.7))
+                let r = max(size.width * 0.34, size.height * 0.7)
+                ctx.fill(Path(CGRect(origin: .zero, size: size)),
+                         with: .radialGradient(Gradient(colors: [color, .clear]),
                                                center: CGPoint(x: x, y: y), startRadius: 0, endRadius: r))
             }
         }
-        .blendMode(.plusLighter)
+        .blendMode(f.dark ? .plusLighter : .normal)
+        .allowsHitTesting(false)
+    }
+
+    /// Vertical reeded-glass flutes.
+    private func ribs(_ f: Finish) -> some View {
+        Canvas { ctx, size in
+            let pitch: CGFloat = 11
+            var x: CGFloat = 0
+            while x < size.width {
+                let rect = CGRect(x: x, y: 0, width: pitch, height: size.height)
+                ctx.fill(Path(rect), with: .linearGradient(
+                    Gradient(stops: [.init(color: f.ribLight, location: 0), .init(color: .clear, location: 0.45),
+                                     .init(color: f.ribShade, location: 1)]),
+                    startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
+                x += pitch
+            }
+        }
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18),
+                                     .init(color: .black, location: 0.82), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
         .allowsHitTesting(false)
     }
 }
@@ -179,24 +249,25 @@ struct TileView: View {
     let selected: Bool
     let layout: GridLayout
     let ns: Namespace.ID
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let finish = Finish(dark: scheme == .dark)
         ZStack {
             if selected {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(red: 0.1, green: 0.11, blue: 0.12).opacity(0.07))
+                    .fill(finish.pocket)
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(LinearGradient(colors: [Palette.ice, Palette.ice.opacity(0.15)],
-                                                         startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
-                    .shadow(color: Palette.ice.opacity(0.9), radius: 1, y: 1)
+                            .strokeBorder(LinearGradient(colors: [finish.hairline, finish.hairline.opacity(0.1)],
+                                                         startPoint: .top, endPoint: .bottom), lineWidth: 1))
                     .matchedGeometryEffect(id: "droplet", in: ns)
             }
             content.padding(layout.thumbs ? 10 : 18)
         }
         .frame(width: layout.cell.width, height: layout.cell.height)
         .scaleEffect(selected ? 1 : 0.965)
-        .opacity(item.isMinimized || item.isHidden ? 0.55 : (selected ? 1 : 0.9))
+        .opacity(item.isMinimized || item.isHidden ? 0.55 : (selected ? 1 : 0.88))
         .contentShape(Rectangle())
     }
 
@@ -210,7 +281,7 @@ struct TileView: View {
                 Image(nsImage: thumb!).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+                        .strokeBorder(Palette.ice.opacity(0.18), lineWidth: 0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Image(nsImage: item.icon).resizable().frame(width: 30, height: 30)
                     .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
@@ -222,6 +293,7 @@ struct TileView: View {
     }
 }
 
+/// Title in tracked uppercase grotesk; a footer row split by a hairline, like an editorial card.
 struct CaptionView: View {
     let item: WindowItem?
 
@@ -229,30 +301,34 @@ struct CaptionView: View {
         guard let item else { return "" }
         var parts = [item.appName.uppercased()]
         if item.axWindow == nil { parts.append("NO WINDOWS") }
+        if item.isFullScreen { parts.append("FULL SCREEN") }
         if item.isMinimized { parts.append("MINIMIZED") }
         if item.isHidden { parts.append("HIDDEN") }
         return parts.joined(separator: "  ·  ")
     }
 
     var body: some View {
-        HStack(alignment: .lastTextBaseline, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item?.displayTitle ?? " ")
-                    .font(.system(size: 16, weight: .medium, design: .serif))
-                    .lineLimit(1).truncationMode(.middle)
+        VStack(alignment: .leading, spacing: 9) {
+            Text((item?.displayTitle ?? " ").uppercased())
+                .font(.system(size: 15, weight: .medium))
+                .tracking(0.6)
+                .lineLimit(1).truncationMode(.middle)
+                .id(item?.id)
+                .transition(.opacity)
+            HStack(spacing: 14) {
                 Text(meta)
-                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                    .tracking(1.3)
-                    .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .id(item?.id)
+                    .transition(.opacity)
+                Rectangle().fill(.primary.opacity(0.18)).frame(height: 0.75)
+                    .frame(minWidth: 24)
+                Text("⌘W CLOSE   ⌘M MIN   ⌘Q QUIT   ESC")
+                    .foregroundStyle(.tertiary)
+                    .fixedSize()
             }
-            .id(item?.id)
-            .transition(.opacity)
-            Spacer(minLength: 10)
-            Text("⌘W close   ⌘M min   ⌘Q quit   esc")
-                .font(.system(size: 9.5, design: .monospaced))
-                .foregroundStyle(.tertiary)
-                .fixedSize()
+            .font(.system(size: 9, weight: .medium))
+            .tracking(1.3)
+            .foregroundStyle(.secondary)
         }
         .animation(.easeOut(duration: 0.16), value: item?.id)
     }
@@ -320,9 +396,9 @@ struct OnboardingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Meniscus").font(.system(size: 30, weight: .semibold, design: .serif))
+                Text("Meniscus").font(.system(size: 30, weight: .semibold))
                 Text("Every window, one ⌘Tab away.")
-                    .font(.system(size: 14, design: .serif)).foregroundStyle(.secondary)
+                    .font(.system(size: 14)).foregroundStyle(.secondary)
             }
             VStack(spacing: 10) {
                 row("Accessibility", "Required. Lets Meniscus catch ⌘Tab and raise the exact window you pick.",
@@ -338,7 +414,7 @@ struct OnboardingView: View {
                 }
             }
             Text(state.tapRunning ? "READY  ·  HOLD ⌘ AND PRESS TAB" : "WAITING FOR ACCESSIBILITY")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(size: 10, weight: .medium))
                 .tracking(1.4)
                 .foregroundStyle(state.tapRunning ? Color.primary : .secondary)
         }
@@ -350,13 +426,13 @@ struct OnboardingView: View {
         HStack(alignment: .center, spacing: 14) {
             Circle().fill(granted ? Color.primary : Color.secondary.opacity(0.35)).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 14, weight: .medium, design: .serif))
+                Text(title).font(.system(size: 14, weight: .medium))
                 Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             if granted {
-                Text("GRANTED").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.secondary)
+                Text("GRANTED").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
             } else {
                 Button("Grant", action: action).controlSize(.regular)
             }

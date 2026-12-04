@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meniscus · Every window, one ⌘Tab away</title>
+<meta name="description" content="A free, open-source window switcher for macOS. Every window on every desktop, in the order you used them, inside a pane of frosted glass.">
+<meta property="og:title" content="Meniscus · Every window, one ⌘Tab away">
+<meta property="og:description" content="A free, open-source window switcher for macOS, in a pane of frosted glass.">
+<meta property="og:image" content="https://francisreubenr-rvu.github.io/meniscus/assets/panel-dark.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="assets/icon.png">
+<style>
+@property --turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+:root {
+  --bg: #0a0b0d;
+  --ink: #eef0f2;
+  --ink-2: rgba(238, 240, 242, .62);
+  --ink-3: rgba(238, 240, 242, .38);
+  --hair: rgba(238, 240, 242, .16);
+  --slab: rgba(16, 18, 21, .52);
+  --rib-light: rgba(238, 240, 242, .05);
+  --rib-shade: rgba(0, 0, 0, .28);
+  --bloom-a: rgba(255, 116, 38, .55);
+  --bloom-b: rgba(22, 92, 216, .55);
+  --edge: conic-gradient(from var(--turn), #ff7a2a, #f9a15a, #1b5bd0, #3a82ec, #ff7a2a);
+  --edge-strength: .35;
+  --btn-bg: #eef0f2;
+  --btn-ink: #0a0b0d;
+  --shadow: 0 40px 80px -30px rgba(0, 0, 0, .8);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #eff1f2;
+    --ink: #16181b;
+    --ink-2: rgba(22, 24, 27, .62);
+    --ink-3: rgba(22, 24, 27, .4);
+    --hair: rgba(22, 24, 27, .14);
+    --slab: rgba(250, 250, 251, .5);
+    --rib-light: rgba(255, 255, 255, .55);
+    --rib-shade: rgba(90, 95, 102, .06);
+    --bloom-a: rgba(190, 245, 230, .7);
+    --bloom-b: rgba(255, 205, 235, .7);
+    --edge: conic-gradient(from var(--turn), #ffcaeb, #d2ccff, #bdf5eb, #fff7c2, #ffd4ca, #ffcaeb);
+    --edge-strength: .95;
+    --btn-bg: #16181b;
+    --btn-ink: #f4f5f6;
+    --shadow: 0 34px 60px -30px rgba(30, 34, 40, .35);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+body {
+  font-family: "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif;
+  font-size: 16px; line-height: 1.55; overflow-x: hidden;
+}
+a { color: inherit; }
+.caps { text-transform: uppercase; letter-spacing: .14em; font-size: 11px; font-weight: 500; }
+.wrap { width: min(1080px, calc(100% - 40px)); margin: 0 auto; }
+
+/* Ambient light behind everything */
+.ambient { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.ambient i {
+  position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%;
+  filter: blur(90px); opacity: .55;
+}
+.ambient i:nth-child(1) { background: var(--bloom-a); left: -12vmax; top: 10vh; animation: drift-a 26s ease-in-out infinite alternate; }
+.ambient i:nth-child(2) { background: var(--bloom-b); right: -18vmax; top: 40vh; animation: drift-b 31s ease-in-out infinite alternate; }
+@keyframes drift-a { to { transform: translate(14vmax, 8vmax) scale(1.1); } }
+@keyframes drift-b { to { transform: translate(-12vmax, -10vmax) scale(.92); } }
+
+/* Top bar */
+.bar { display: flex; align-items: center; justify-content: space-between; padding: 26px 0; }
+.mark { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+.mark img { width: 26px; height: 26px; }
+.bar nav { display: flex; gap: 26px; }
+.bar nav a { text-decoration: none; color: var(--ink-2); transition: color .2s; }
+.bar nav a:hover { color: var(--ink); }
+
+/* The slab: fluted frosted glass with light trapped in its edge */
+.slab {
+  position: relative; isolation: isolate; overflow: hidden;
+  border-radius: 34px; border: 1px solid var(--hair);
+  background: var(--slab);
+  -webkit-backdrop-filter: blur(40px) saturate(1.4); backdrop-filter: blur(40px) saturate(1.4);
+  box-shadow: var(--shadow);
+}
+.slab::before {               /* iridescent edge */
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--edge); opacity: var(--edge-strength);
+  -webkit-mask: radial-gradient(130% 120% at 50% 50%, transparent 58%, #000 86%);
+          mask: radial-gradient(130% 120% at 50% 50%, transparent 58%, #000 86%);
+  filter: blur(18px);
+  animation: turn 24s linear infinite;
+}
+.slab::after {                /* reeded flutes */
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--rib-light) 0 2px, transparent 2px 6px, var(--rib-shade) 10px 11px);
+  -webkit-mask: linear-gradient(transparent, #000 18%, #000 82%, transparent);
+          mask: linear-gradient(transparent, #000 18%, #000 82%, transparent);
+}
+@keyframes turn { to { --turn: 360deg; } }
+
+/* Hero */
+.hero { padding: 7vh 0 5vh; }
+.hero .slab { padding: clamp(28px, 5vw, 56px); }
+.hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+h1 {
+  font-size: clamp(38px, 7vw, 84px); line-height: .98; font-weight: 500;
+  letter-spacing: -.01em; text-transform: uppercase;
+}
+.pill {
+  flex: none; border: 1px solid var(--ink-3); border-radius: 999px; padding: 8px 18px;
+}
+.lede { margin-top: 26px; max-width: 46ch; color: var(--ink-2); font-size: clamp(16px, 1.6vw, 19px); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 10px; padding: 15px 24px; border-radius: 999px;
+  text-decoration: none; transition: transform .35s cubic-bezier(.16, 1, .3, 1), background .2s;
+}
+.btn:hover { transform: translateY(-2px); }
+.btn-primary { background: var(--btn-bg); color: var(--btn-ink); }
+.btn-ghost { border: 1px solid var(--hair); }
+.btn-ghost:hover { background: var(--rib-light); }
+.foot-row { display: flex; align-items: center; gap: 18px; margin-top: clamp(48px, 9vw, 110px); color: var(--ink-2); }
+.foot-row hr { flex: 1; border: 0; border-top: 1px solid var(--hair); }
+
+/* Screenshot */
+.shot { padding: 4vh 0 2vh; text-align: center; }
+.shot img { width: 100%; height: auto; display: block; filter: drop-shadow(0 30px 50px rgba(0, 0, 0, .35)); }
+.shot p { margin-top: 10px; color: var(--ink-3); }
+
+/* Sections */
+section.block { padding: 11vh 0 2vh; }
+.block-head { display: flex; align-items: center; gap: 18px; margin-bottom: 34px; color: var(--ink-2); }
+.block-head hr { flex: 1; border: 0; border-top: 1px solid var(--hair); }
+h2 { font-size: clamp(28px, 4vw, 46px); font-weight: 500; line-height: 1.04; text-transform: uppercase; max-width: 18ch; }
+
+.features { list-style: none; margin-top: 40px; border-top: 1px solid var(--hair); }
+.features li {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px;
+  padding: 24px 0; border-bottom: 1px solid var(--hair); align-items: baseline;
+}
+.features .n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.features h3 { font-size: 17px; font-weight: 500; text-transform: uppercase; letter-spacing: .02em; }
+.features p { color: var(--ink-2); }
+
+.match { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; margin-top: 40px; }
+.match img { width: 100%; height: auto; display: block; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .35)); }
+.match p { color: var(--ink-2); max-width: 44ch; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 30px; }
+td { padding: 16px 0; border-bottom: 1px solid var(--hair); vertical-align: top; }
+td:first-child { width: 38%; font-weight: 500; letter-spacing: .04em; }
+td:last-child { color: var(--ink-2); }
+kbd { font: inherit; }
+
+.steps { list-style: none; counter-reset: s; margin-top: 30px; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 64px 1fr; gap: 24px; padding: 20px 0; border-bottom: 1px solid var(--hair); }
+.steps li::before { content: "0" counter(s); color: var(--ink-3); font-size: 11px; letter-spacing: .14em; padding-top: 4px; }
+.steps p { color: var(--ink-2); }
+.steps strong { color: var(--ink); font-weight: 500; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
+pre {
+  margin-top: 12px; padding: 16px 18px; border-radius: 14px; overflow-x: auto;
+  background: var(--slab); border: 1px solid var(--hair); color: var(--ink);
+}
+
+.site-foot { padding: 14vh 0 40px; }
+.site-foot .foot-row { margin-top: 0; }
+
+@media (max-width: 720px) {
+  .bar nav { gap: 16px; }
+  .bar nav a.hide-sm { display: none; }
+  .hero-top { flex-direction: column-reverse; gap: 18px; }
+  .features li { grid-template-columns: 40px 1fr; }
+  .features li p { grid-column: 2; }
+  .match { grid-template-columns: 1fr; }
+  .steps li { grid-template-columns: 40px 1fr; }
+  td:first-child { width: 46%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient i, .slab::before { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"><i></i><i></i></div>
+
+<div class="wrap">
+  <header class="bar">
+    <a class="mark caps" href="#"><img src="assets/icon.png" alt="">Meniscus</a>
+    <nav class="caps">
+      <a class="hide-sm" href="#features">Features</a>
+      <a class="hide-sm" href="#keys">Keys</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/francisreubenr-rvu/meniscus">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <article class="slab">
+        <div class="hero-top">
+          <h1>Every window,<br>one ⌘Tab away.</h1>
+          <span class="pill caps">macOS</span>
+        </div>
+        <p class="lede">A free window switcher for the Mac. Every window on every desktop, in the order you used them, inside a pane of frosted glass that takes its light from your wallpaper.</p>
+        <div class="actions caps">
+          <a class="btn btn-primary" href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/Meniscus.dmg">Download for Mac</a>
+          <a class="btn btn-ghost" href="https://github.com/francisreubenr-rvu/meniscus">View source</a>
+        </div>
+        <div class="foot-row caps"><span>Meniscus 1.1</span><hr><span>MIT · Apple silicon · macOS 14+</span></div>
+      </article>
+    </section>
+
+    <section class="shot">
+      <picture>
+        <source srcset="assets/panel-light.png" media="(prefers-color-scheme: light)">
+        <img src="assets/panel-dark.png" alt="The Meniscus switcher panel: app windows as tiles on fluted frosted glass, the selected one held in a clear pocket." width="1800" height="502">
+      </picture>
+      <p class="caps">Captured from the app</p>
+    </section>
+
+    <section class="block" id="features">
+      <div class="block-head caps"><span>What it does</span><hr><span>07</span></div>
+      <h2>The switcher macOS should have shipped.</h2>
+      <ol class="features">
+        <li><span class="n caps">01</span><h3>Windows, not apps</h3><p>Two Chrome windows are two tiles. ⌘Tab goes to the window you were just in, even when it belongs to the same app.</p></li>
+        <li><span class="n caps">02</span><h3>Every desktop</h3><p>Windows on other Spaces and in full screen are listed too, and choosing one takes you straight to its Space.</p></li>
+        <li><span class="n caps">03</span><h3>True recent order</h3><p>Focus is tracked in every app, so the order is the order you actually worked in.</p></li>
+        <li><span class="n caps">04</span><h3>Tinted by your wallpaper</h3><p>The two dominant hues of your desktop picture become the light inside the glass.</p></li>
+        <li><span class="n caps">05</span><h3>Act without switching</h3><p>Close, minimize, hide or quit the selected window straight from the panel.</p></li>
+        <li><span class="n caps">06</span><h3>Live previews</h3><p>Optional window thumbnails, captured with ScreenCaptureKit when you allow Screen Recording.</p></li>
+        <li><span class="n caps">07</span><h3>Two finishes</h3><p>Fluted smoked glass in dark mode, a milky iridescent slab in light mode. The edge moves like the surface of water.</p></li>
+      </ol>
+    </section>
+
+    <section class="block">
+      <div class="block-head caps"><span>Wallpaper</span><hr><span>Match</span></div>
+      <div class="match">
+        <img src="assets/panel-wallpaper.png" alt="The panel tinted navy and charcoal by a navy wallpaper." width="1800" height="502" loading="lazy">
+        <div>
+          <h2>Light from your desk.</h2>
+          <p style="margin-top:18px">Meniscus reads your current desktop picture, finds its two strongest colors and lets them glow through the glass. Here, a navy and charcoal wallpaper. Turn it off from the menu bar to keep the default ember and blue.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="keys">
+      <div class="block-head caps"><span>Keys</span><hr><span>⌘</span></div>
+      <h2>Hold command. Press tab.</h2>
+      <table class="caps">
+        <tr><td><kbd>⌘ Tab</kbd> / <kbd>⌘ ⇧ Tab</kbd></td><td>Next / previous window</td></tr>
+        <tr><td>Release <kbd>⌘</kbd></td><td>Switch to the selected window</td></tr>
+        <tr><td>Quick tap</td><td>Jump back to the last window, no panel</td></tr>
+        <tr><td>Arrows</td><td>Move the selection</td></tr>
+        <tr><td><kbd>⌘ W</kbd> · <kbd>⌘ M</kbd></td><td>Close · minimize window</td></tr>
+        <tr><td><kbd>⌘ H</kbd> · <kbd>⌘ Q</kbd></td><td>Hide · quit app</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Cancel</td></tr>
+      </table>
+    </section>
+
+    <section class="block" id="install">
+      <div class="block-head caps"><span>Install</span><hr><span>4 steps</span></div>
+      <h2>Two minutes, once.</h2>
+      <ol class="steps">
+        <li><p><strong>Download</strong> <a href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/Meniscus.dmg">Meniscus.dmg</a>, open it and drag Meniscus into Applications.</p></li>
+        <li><p><strong>Allow it to open.</strong> Meniscus is free and not notarized by Apple, so macOS blocks the first launch. Open System Settings › Privacy &amp; Security and click <strong>Open Anyway</strong>, or run:</p><pre>xattr -dr com.apple.quarantine /Applications/Meniscus.app</pre></li>
+        <li><p><strong>Grant Accessibility</strong> when asked. It lets Meniscus catch ⌘Tab and raise the exact window you pick.</p></li>
+        <li><p><strong>Optional:</strong> grant Screen Recording for live previews, then quit and reopen Meniscus.</p></li>
+      </ol>
+    </section>
+
+    <section class="block">
+      <div class="block-head caps"><span>Build from source</span><hr><span>Swift</span></div>
+      <pre>git clone https://github.com/francisreubenr-rvu/meniscus
+cd meniscus && ./build.sh</pre>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="foot-row caps"><span>Meniscus</span><hr><span><a href="https://github.com/francisreubenr-rvu/meniscus/blob/main/LICENSE">MIT License</a> · 2026</span></div>
+  </footer>
+</div>
+</body>
+</html>

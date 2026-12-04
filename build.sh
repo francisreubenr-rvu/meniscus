@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP=build/Meniscus.app
-VERSION=1.0.0
+VERSION=1.1.0
 
 swift build -c release --arch arm64
 BIN=$(swift build -c release --arch arm64 --show-bin-path)/Meniscus

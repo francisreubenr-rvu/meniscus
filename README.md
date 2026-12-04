@@ -1,37 +1,88 @@
-# Meniscus
+<p align="center">
+  <img src="docs/assets/icon.png" width="96" alt="Meniscus icon">
+</p>
 
-A window-level ⌘Tab for macOS. Every window of every app, ordered by when you last used it, in a liquid glass panel.
+<h1 align="center">MENISCUS</h1>
 
-## Install
+<p align="center"><b>EVERY WINDOW, ONE ⌘TAB AWAY.</b><br>
+A free, open-source window switcher for macOS, in a pane of frosted glass.</p>
 
-1. Open `dist/Meniscus.dmg`, drag Meniscus to Applications, launch it.
-2. Grant **Accessibility** when asked (required: catches ⌘Tab and raises the exact window).
-3. Optionally grant **Screen Recording** for live window previews, then quit and relaunch.
+<p align="center">
+  <a href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/Meniscus.dmg"><b>DOWNLOAD FOR MAC</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://francisreubenr-rvu.github.io/meniscus/"><b>WEBSITE</b></a>
+  &nbsp;·&nbsp;
+  <a href="LICENSE"><b>MIT LICENSE</b></a>
+</p>
 
-A drop icon appears in the menu bar. The system switcher is disabled while Meniscus runs and restored when it quits.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/panel-light.png">
+  <img alt="The Meniscus switcher panel: window tiles on fluted frosted glass." src="docs/assets/panel-dark.png">
+</picture>
+
+---
+
+macOS ⌘Tab switches apps, not windows. With two windows of the same app open, you can never ⌘Tab to the other one. Meniscus replaces it with a switcher that lists **every window on every desktop, in the order you used them**.
+
+## What it does
+
+| | |
+|---|---|
+| **Windows, not apps** | Two Chrome windows are two tiles. ⌘Tab goes to the window you were just in. |
+| **Every desktop** | Windows on other Spaces and in full screen are listed, and choosing one takes you to its Space. |
+| **True recent order** | Focus is tracked in every app, so the order is the order you worked in. |
+| **Tinted by your wallpaper** | The two dominant hues of your desktop picture become the light inside the glass. |
+| **Act without switching** | Close, minimize, hide or quit the selected window from the panel. |
+| **Live previews** | Optional window thumbnails via ScreenCaptureKit. |
+| **Two finishes** | Fluted smoked glass in dark mode, a milky iridescent slab in light mode, with an edge that moves like water. |
+
+<img alt="The panel tinted navy by a navy wallpaper." src="docs/assets/panel-wallpaper.png">
 
 ## Keys
 
 | Keys | Action |
 |---|---|
-| ⌘Tab / ⌘⇧Tab | Next / previous window |
-| Release ⌘ | Switch to selected |
-| Quick ⌘Tab tap | Jump to previous window, no panel |
-| Arrows | Move selection |
-| ⌘W / ⌘M / ⌘H / ⌘Q | Close window / minimize / hide app / quit app |
-| esc | Cancel |
-| Mouse | Hover to select, click to switch |
+| `⌘ Tab` / `⌘ ⇧ Tab` | Next / previous window |
+| Release `⌘` | Switch to the selected window |
+| Quick tap | Jump back to the last window, no panel |
+| Arrows | Move the selection |
+| `⌘ W` / `⌘ M` | Close / minimize window |
+| `⌘ H` / `⌘ Q` | Hide / quit app |
+| `Esc` | Cancel |
 
-## Menu bar
+## Install
 
-Window previews, include apps without windows, launch at login, permissions.
+1. Download [Meniscus.dmg](https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/Meniscus.dmg), open it and drag Meniscus into Applications.
+2. Meniscus is not notarized, so macOS blocks the first launch. Open **System Settings › Privacy & Security** and click **Open Anyway**, or run:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Meniscus.app
+   ```
+3. Grant **Accessibility** when asked (required: catches ⌘Tab and raises the exact window).
+4. Optional: grant **Screen Recording** for live previews, then quit and reopen.
 
-## Build
+The system switcher is turned off while Meniscus runs and restored when it quits. Settings live in the menu bar drop icon: previews, apps without windows, match wallpaper, launch at login.
+
+**Requirements:** Apple silicon, macOS 14 or later. Liquid Glass refraction on macOS 26+.
+
+## Build from source
 
 ```bash
-./build.sh
+git clone https://github.com/francisreubenr-rvu/meniscus
+cd meniscus && ./build.sh
 ```
 
-Produces `build/Meniscus.app` (Apple silicon, ad-hoc signed) and `dist/Meniscus.dmg`. Each rebuild changes the ad-hoc signature, so macOS asks for Accessibility again: remove the old Meniscus entry in System Settings > Privacy & Security > Accessibility and re-add it.
+Produces `build/Meniscus.app` and `dist/Meniscus.dmg`. Each local build is ad-hoc signed with a new signature, so re-grant Accessibility after rebuilding. `Meniscus --demo` shows the panel cycling on its own for visual checks.
 
-`Meniscus --demo` shows the panel cycling on its own, for visual checks.
+## How it works
+
+| Piece | Approach |
+|---|---|
+| Catching ⌘Tab | A session event tap, with the system switcher's symbolic hotkey disabled while running |
+| Windows on other Spaces | Accessibility elements resolved per app in the background, ordered by focus history |
+| Switching Spaces | Fronting the exact window, then raising it through Accessibility |
+| Glass | SwiftUI over a behind-window blur, Liquid Glass where available, a procedurally displaced edge |
+| Wallpaper tint | The desktop picture downsampled and binned by hue, weighted by vividness |
+
+## License
+
+[MIT](LICENSE)

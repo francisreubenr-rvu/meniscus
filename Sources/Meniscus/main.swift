@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             index.forget(app.processIdentifier)
         }
         center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+            Wallpaper.invalidate()
             index.refresh()
         }
     }
@@ -87,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(toggle("Window previews", Prefs.previews, #selector(togglePreviews)))
         menu.addItem(toggle("Include apps without windows", Prefs.windowless, #selector(toggleWindowless)))
+        menu.addItem(toggle("Match wallpaper", Prefs.matchWallpaper, #selector(toggleWallpaper)))
         menu.addItem(toggle("Launch at login", SMAppService.mainApp.status == .enabled, #selector(toggleLogin)))
         menu.addItem(.separator())
         menu.addItem(withTitle: "Permissions…", action: #selector(showOnboarding), keyEquivalent: "").target = self
@@ -104,6 +106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func togglePreviews() {
         Prefs.previews.toggle()
         if Prefs.previews && !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+        rebuildMenu()
+    }
+
+    @objc private func toggleWallpaper() {
+        Prefs.matchWallpaper.toggle()
         rebuildMenu()
     }
 

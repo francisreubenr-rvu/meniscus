@@ -69,12 +69,16 @@ enum Private {
 enum Prefs {
     private static let d = UserDefaults.standard
     static var previews: Bool {
-        get { d.object(forKey: "previews") as? Bool ?? true }
+        get { d.object(forKey: "previews") == nil ? true : d.bool(forKey: "previews") }
         set { d.set(newValue, forKey: "previews") }
     }
     static var windowless: Bool {
-        get { d.object(forKey: "windowless") as? Bool ?? true }
+        get { d.object(forKey: "windowless") == nil ? true : d.bool(forKey: "windowless") }
         set { d.set(newValue, forKey: "windowless") }
+    }
+    static var matchWallpaper: Bool {
+        get { d.object(forKey: "matchWallpaper") == nil ? true : d.bool(forKey: "matchWallpaper") }
+        set { d.set(newValue, forKey: "matchWallpaper") }
     }
 }
 

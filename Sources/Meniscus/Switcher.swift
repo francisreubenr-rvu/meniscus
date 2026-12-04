@@ -5,7 +5,7 @@ import SwiftUI
 
 struct GridLayout {
     static let pad: CGFloat = 22
-    static let captionH: CGFloat = 38
+    static let captionH: CGFloat = 46
     static let gap: CGFloat = 16
     static let minInner: CGFloat = 400
 
@@ -45,6 +45,7 @@ final class SwitcherModel: ObservableObject {
     @Published var thumbs: [CGWindowID: NSImage] = [:]
     @Published var layout = GridLayout()
     @Published var pointer: CGPoint?
+    @Published var accents: [NSColor]?
 
     var lastImpulse = Date.distantPast
     var onActivate: ((Int) -> Void)?
@@ -98,7 +99,6 @@ final class SwitcherPanel: NSPanel {
         hidesOnDeactivate = false
         isMovable = false
         animationBehavior = .none
-        appearance = NSAppearance(named: .aqua)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         contentView = view
     }
@@ -191,6 +191,9 @@ final class SwitcherController {
 
     func demo() {
         begin(reverse: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            if let n = self?.panel.windowNumber { print("panel-window \(n)"); fflush(stdout) }
+        }
         Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak self] _ in self?.step(1) }
     }
 
@@ -222,6 +225,9 @@ final class SwitcherController {
         panelShown = true
         model.resetHover()
         position()
+        if Prefs.matchWallpaper {
+            Wallpaper.accents(for: screen) { [weak self] colors in self?.model.accents = colors }
+        }
         panel.orderFrontRegardless()
         DispatchQueue.main.async { self.model.visible = true }
     }
