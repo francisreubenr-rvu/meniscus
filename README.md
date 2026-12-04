@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="docs/assets/icon.png" width="96" alt="Meniscus icon">
+  <img src="docs/assets/icon.png" width="96" alt="TakeOff icon">
 </p>
 
-<h1 align="center">MENISCUS</h1>
+<h1 align="center">TAKEOFF</h1>
 
 <p align="center"><b>EVERY WINDOW, ONE ⌘TAB AWAY.</b><br>
 A free, open-source window switcher for macOS, in a pane of frosted glass.</p>
 
 <p align="center">
-  <a href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/Meniscus.dmg"><b>DOWNLOAD FOR MAC</b></a>
+  <a href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/TakeOff.dmg"><b>DOWNLOAD FOR MAC</b></a>
   &nbsp;·&nbsp;
   <a href="https://francisreubenr-rvu.github.io/meniscus/"><b>WEBSITE</b></a>
   &nbsp;·&nbsp;
@@ -17,12 +17,12 @@ A free, open-source window switcher for macOS, in a pane of frosted glass.</p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/panel-light.png">
-  <img alt="The Meniscus switcher panel: window tiles on fluted frosted glass." src="docs/assets/panel-dark.png">
+  <img alt="The TakeOff switcher panel: window tiles on fluted frosted glass." src="docs/assets/panel-dark.png">
 </picture>
 
 ---
 
-macOS ⌘Tab switches apps, not windows. With two windows of the same app open, you can never ⌘Tab to the other one. Meniscus replaces it with a switcher that lists **every window on every desktop, in the order you used them**.
+macOS ⌘Tab switches apps, not windows. With two windows of the same app open, you can never ⌘Tab to the other one. TakeOff replaces it with a switcher that lists **every window on every desktop, in the order you used them**.
 
 ## What it does
 
@@ -52,15 +52,15 @@ macOS ⌘Tab switches apps, not windows. With two windows of the same app open, 
 
 ## Install
 
-1. Download [Meniscus.dmg](https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/Meniscus.dmg), open it and drag Meniscus into Applications.
-2. Meniscus is not notarized, so macOS blocks the first launch. Open **System Settings › Privacy & Security** and click **Open Anyway**, or run:
+1. Download [TakeOff.dmg](https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/TakeOff.dmg), open it and drag TakeOff into Applications.
+2. TakeOff is not notarized, so macOS blocks the first launch. Open **System Settings › Privacy & Security** and click **Open Anyway**, or run:
    ```bash
-   xattr -dr com.apple.quarantine /Applications/Meniscus.app
+   xattr -dr com.apple.quarantine /Applications/TakeOff.app
    ```
 3. Grant **Accessibility** when asked (required: catches ⌘Tab and raises the exact window).
 4. Optional: grant **Screen Recording** for live previews, then quit and reopen.
 
-The system switcher is turned off while Meniscus runs and restored when it quits. Settings live in the menu bar drop icon: previews, apps without windows, match wallpaper, launch at login.
+The system switcher is turned off while TakeOff runs and restored when it quits. Settings live in the menu bar icon: previews, apps without windows, match wallpaper, launch at login.
 
 **Requirements:** Apple silicon, macOS 14 or later. Liquid Glass refraction on macOS 26+.
 
@@ -68,10 +68,10 @@ The system switcher is turned off while Meniscus runs and restored when it quits
 
 ```bash
 git clone https://github.com/francisreubenr-rvu/meniscus
-cd meniscus && ./build.sh
+cd takeoff && ./build.sh
 ```
 
-Produces `build/Meniscus.app` and `dist/Meniscus.dmg`. Each local build is ad-hoc signed with a new signature, so re-grant Accessibility after rebuilding. `Meniscus --demo` shows the panel cycling on its own for visual checks.
+Produces `build/TakeOff.app` and `dist/TakeOff.dmg`. Each local build is ad-hoc signed with a new signature, so re-grant Accessibility after rebuilding. `TakeOff --demo` shows the panel cycling on its own for visual checks.
 
 ## How it works
 

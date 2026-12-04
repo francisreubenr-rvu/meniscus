@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Meniscus",
+    name: "TakeOff",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "Meniscus",
-            path: "Sources/Meniscus",
+            name: "TakeOff",
+            path: "Sources/TakeOff",
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("ServiceManagement"),

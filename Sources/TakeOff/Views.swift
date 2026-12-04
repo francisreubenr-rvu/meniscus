@@ -249,7 +249,19 @@ struct TileView: View {
     let selected: Bool
     let layout: GridLayout
     let ns: Namespace.ID
+    var usage: AppUsage?
+    var badge = 0
+    var idle = false
+    var asleep = false
     @Environment(\.colorScheme) private var scheme
+
+    /// Fill of the usage bar, or nil while the app is calm (CPU over 50% or memory over 2 GB).
+    private var load: Double? {
+        guard Prefs.insights, let u = usage else { return nil }
+        let cpu = (u.cpu ?? 0) > 50 ? min((u.cpu ?? 0) / 100, 1) : 0
+        let mem = u.memory > 2 << 30 ? min(Double(u.memory) / Double(8 << 30), 1) : 0
+        return max(cpu, mem) > 0 ? max(cpu, mem, 0.08) : nil
+    }
 
     var body: some View {
         let finish = Finish(dark: scheme == .dark)
@@ -264,10 +276,44 @@ struct TileView: View {
                     .matchedGeometryEffect(id: "droplet", in: ns)
             }
             content.padding(layout.thumbs ? 10 : 18)
+            if asleep {
+                // Frost over a frozen app.
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Palette.ice.opacity(finish.dark ? 0.2 : 0.5))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Palette.ice.opacity(0.55), lineWidth: 0.75))
+                    .padding(5)
+                    .allowsHitTesting(false)
+                if layout.cell.width >= 84 {
+                    Text("ASLEEP")
+                        .font(.system(size: 8, weight: .semibold)).tracking(1.2)
+                        .foregroundStyle(.primary.opacity(0.75))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 9)
+                }
+            }
+            if let load {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.12))
+                    Capsule().fill(Color.primary.opacity(0.6)).frame(width: layout.cell.width * 0.4 * load)
+                }
+                .frame(width: layout.cell.width * 0.4, height: 3)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, layout.thumbs ? 4 : 7)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if badge > 1 {
+                Text("\(badge)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(finish.dark ? Color.white.opacity(0.2) : Color.black.opacity(0.1)))
+                    .padding(6)
+            }
         }
         .frame(width: layout.cell.width, height: layout.cell.height)
         .scaleEffect(selected ? 1 : 0.965)
-        .opacity(item.isMinimized || item.isHidden ? 0.55 : (selected ? 1 : 0.88))
+        .opacity((item.isMinimized || item.isHidden ? 0.55 : (selected ? 1 : 0.88)) * (idle ? 0.7 : 1))
         .contentShape(Rectangle())
     }
 
@@ -293,42 +339,147 @@ struct TileView: View {
     }
 }
 
-/// Title in tracked uppercase grotesk; a footer row split by a hairline, like an editorial card.
-struct CaptionView: View {
-    let item: WindowItem?
+/// A compact row for the list tier: icon, title, app, memory, CPU.
+struct ListRowView: View {
+    let item: WindowItem
+    let usage: AppUsage?
+    let selected: Bool
+    let layout: GridLayout
+    let ns: Namespace.ID
+    var idle = false
+    var asleep = false
+    @Environment(\.colorScheme) private var scheme
 
-    private var meta: String {
-        guard let item else { return "" }
+    var body: some View {
+        let finish = Finish(dark: scheme == .dark)
+        ZStack {
+            if selected {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(finish.pocket)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(LinearGradient(colors: [finish.hairline, finish.hairline.opacity(0.1)],
+                                                         startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .matchedGeometryEffect(id: "droplet", in: ns)
+            }
+            HStack(spacing: 8) {
+                Image(nsImage: item.icon).resizable().interpolation(.high).frame(width: 20, height: 20)
+                Text(item.displayTitle).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(asleep ? "ASLEEP" : item.appName).lineLimit(1).foregroundStyle(.secondary)
+                    .frame(width: 78, alignment: .leading)
+                Text(usage.map { Usage.memory($0.memory) } ?? "").foregroundStyle(.secondary)
+                    .frame(width: 52, alignment: .trailing)
+                Text(usage?.cpu.map { "\(Int($0.rounded()))%" } ?? "").foregroundStyle(.secondary)
+                    .frame(width: 34, alignment: .trailing)
+            }
+            .font(.system(size: 11))
+            .padding(.horizontal, 10)
+        }
+        .frame(width: layout.cell.width, height: layout.cell.height)
+        .opacity((item.isMinimized || item.isHidden || asleep ? 0.55 : (selected ? 1 : 0.88)) * (idle ? 0.7 : 1))
+        .contentShape(Rectangle())
+    }
+}
+
+enum Usage {
+    static func memory(_ bytes: UInt64) -> String {
+        let mb = Double(bytes) / 1_048_576
+        return mb >= 1024 ? String(format: "%.1f GB", mb / 1024) : "\(Int(mb.rounded())) MB"
+    }
+
+    /// 3H, 12M, 2D. Nil under a minute.
+    static func duration(_ seconds: TimeInterval) -> String? {
+        let m = Int(seconds / 60)
+        if m < 1 { return nil }
+        if m < 60 { return "\(m)M" }
+        if m < 60 * 48 { return "\(m / 60)H" }
+        return "\(m / 1440)D"
+    }
+}
+
+/// Title in tracked uppercase grotesk; below it a stats row (selected app, hairline, system) and the key hints.
+struct CaptionView: View {
+    @ObservedObject var model: SwitcherModel
+
+    private var appLine: String {
+        guard let item = model.selectedItem, let active = model.activeItem else { return "" }
         var parts = [item.appName.uppercased()]
-        if item.axWindow == nil { parts.append("NO WINDOWS") }
-        if item.isFullScreen { parts.append("FULL SCREEN") }
-        if item.isMinimized { parts.append("MINIMIZED") }
-        if item.isHidden { parts.append("HIDDEN") }
-        return parts.joined(separator: "  ·  ")
+        if active.axWindow == nil { parts.append("NO WINDOWS") }
+        if active.isFullScreen { parts.append("FULL SCREEN") }
+        if active.isMinimized { parts.append("MINIMIZED") }
+        if active.isHidden { parts.append("HIDDEN") }
+        let asleep = model.asleep.contains(item.pid)
+        let idleTime = model.idle[item.pid]
+        if asleep { parts.append("ASLEEP") }
+        if let t = idleTime, let text = Usage.duration(t) { parts.append("IDLE \(text)") }
+        if model.grouped, let m = model.members[item.pid], m.count > 1 {
+            parts.append("\(min(model.memberIndex, m.count - 1) + 1) / \(m.count)")
+        } else if Prefs.insights {
+            let n = model.windowCount(item.pid)
+            if n > 0 { parts.append("\(n) \(n == 1 ? "WINDOW" : "WINDOWS")") }
+        }
+        guard Prefs.insights else { return parts.joined(separator: " · ") }
+        if let u = model.usage[item.pid] {
+            parts.append(Usage.memory(u.memory).uppercased())
+            if let cpu = u.cpu { parts.append("\(Int(cpu.rounded()))% CPU") }
+        }
+        if let up = NSRunningApplication(processIdentifier: item.pid)?.launchDate,
+           let text = Usage.duration(Date().timeIntervalSince(up)) { parts.append("UP \(text)") }
+        if idleTime == nil, let idle = Insights.shared.idle(item.pid), let text = Usage.duration(idle) {
+            parts.append("IDLE \(text)")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var systemLine: String? {
+        guard Prefs.insights, let s = model.system else { return nil }
+        var parts: [String] = []
+        if let cpu = s.cpu { parts.append("CPU \(Int(cpu.rounded()))%") }
+        if let gpu = s.gpu { parts.append("GPU \(Int(gpu.rounded()))%") }
+        parts.append("MEM \(s.pressure.rawValue)")
+        if s.hot { parts.append("HOT") }
+        return parts.joined(separator: " · ")
+    }
+
+    private var hints: String {
+        let windowless = model.activeItem?.axWindow == nil
+        var sleep = ""
+        if let item = model.activeItem {
+            if model.asleep.contains(item.pid) {
+                sleep = "⌘S WAKE   "
+            } else if let app = NSRunningApplication(processIdentifier: item.pid), Freezer.canSleep(app) {
+                sleep = "⌘S SLEEP   "
+            }
+        }
+        let keys = windowless ? "⌘H HIDE   \(sleep)⌘Q QUIT   ESC" : "⌘W CLOSE   ⌘M MIN   \(sleep)⌘Q QUIT   ESC"
+        return model.grouped ? "⌘` WINDOW   " + keys : keys
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        let item = model.activeItem
+        VStack(alignment: .leading, spacing: 8) {
             Text((item?.displayTitle ?? " ").uppercased())
                 .font(.system(size: 15, weight: .medium))
                 .tracking(0.6)
                 .lineLimit(1).truncationMode(.middle)
                 .id(item?.id)
                 .transition(.opacity)
-            HStack(spacing: 14) {
-                Text(meta)
-                    .lineLimit(1)
-                    .id(item?.id)
-                    .transition(.opacity)
+            HStack(spacing: 12) {
+                Text(appLine)
+                    .lineLimit(1).truncationMode(.tail)
                 Rectangle().fill(.primary.opacity(0.18)).frame(height: 0.75)
-                    .frame(minWidth: 24)
-                Text("⌘W CLOSE   ⌘M MIN   ⌘Q QUIT   ESC")
-                    .foregroundStyle(.tertiary)
-                    .fixedSize()
+                    .frame(minWidth: 16)
+                if let line = systemLine { Text(line).fixedSize() }
             }
             .font(.system(size: 9, weight: .medium))
-            .tracking(1.3)
+            .tracking(0.9)
             .foregroundStyle(.secondary)
+            Text(hints)
+                .font(.system(size: 9, weight: .medium))
+                .tracking(1.3)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
         }
         .animation(.easeOut(duration: 0.16), value: item?.id)
     }
@@ -344,23 +495,23 @@ struct SwitcherView: View {
     var body: some View {
         let L = model.layout
         VStack(spacing: GridLayout.gap) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(L.cell.width), spacing: L.spacing), count: L.columns),
-                      alignment: .leading, spacing: L.spacing) {
-                ForEach(Array(model.items.enumerated()), id: \.element.id) { i, item in
-                    TileView(item: item, thumb: item.windowID.flatMap { model.thumbs[$0] },
-                             selected: i == model.selected, layout: L, ns: ns)
-                        .opacity(model.visible ? 1 : 0)
-                        .offset(y: model.visible ? 0 : 8)
-                        .animation(Palette.expoOut.delay(model.visible ? Double(min(i, 14)) * 0.016 : 0),
-                                   value: model.visible)
-                        .onHover { if $0 { model.hover(i) } }
-                        .onTapGesture { model.onActivate?(i) }
+            if L.list {
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) { grid(L) }
+                        .frame(width: L.gridSize.width, height: L.gridSize.height)
+                        .onChange(of: model.selected) { _, i in
+                            guard model.items.indices.contains(i) else { return }
+                            proxy.scrollTo(model.items[i].id)
+                        }
                 }
+                .frame(width: L.innerWidth)
+            } else {
+                grid(L)
+                    .frame(width: L.gridSize.width, height: L.gridSize.height, alignment: .topLeading)
+                    .frame(width: L.innerWidth)
             }
-            .frame(width: L.gridSize.width, height: L.gridSize.height, alignment: .topLeading)
-            .frame(width: L.innerWidth)
 
-            CaptionView(item: model.selectedItem)
+            CaptionView(model: model)
                 .frame(width: L.innerWidth, height: GridLayout.captionH)
         }
         .padding(GridLayout.pad)
@@ -373,6 +524,33 @@ struct SwitcherView: View {
         .opacity(model.visible ? 1 : 0)
         .animation(model.visible ? Palette.expoOut : .easeOut(duration: 0.12), value: model.visible)
         .padding(Self.outer)
+    }
+
+    private func grid(_ L: GridLayout) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(L.cell.width), spacing: L.spacing), count: L.columns),
+                  alignment: .leading, spacing: L.spacing) {
+            ForEach(Array(model.items.enumerated()), id: \.element.id) { i, item in
+                let usage = model.usage[item.pid]
+                let shown = i == model.selected ? (model.activeItem ?? item) : item
+                Group {
+                    if L.list {
+                        ListRowView(item: item, usage: usage, selected: i == model.selected, layout: L, ns: ns,
+                                    idle: model.idle[item.pid] != nil, asleep: model.asleep.contains(item.pid))
+                    } else {
+                        TileView(item: item, thumb: shown.windowID.flatMap { model.thumbs[$0] },
+                                 selected: i == model.selected, layout: L, ns: ns, usage: usage,
+                                 badge: model.grouped ? model.windowCount(item.pid) : 0,
+                                 idle: model.idle[item.pid] != nil, asleep: model.asleep.contains(item.pid))
+                    }
+                }
+                .opacity(model.visible ? 1 : 0)
+                .offset(y: model.visible ? 0 : 8)
+                .animation(Palette.expoOut.delay(model.visible ? Double(min(i, 14)) * 0.016 : 0),
+                           value: model.visible)
+                .onHover { if $0 { model.hover(i) } }
+                .onTapGesture { model.onActivate?(i) }
+            }
+        }
     }
 }
 
@@ -396,12 +574,12 @@ struct OnboardingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Meniscus").font(.system(size: 30, weight: .semibold))
+                Text("TakeOff").font(.system(size: 30, weight: .semibold))
                 Text("Every window, one ⌘Tab away.")
                     .font(.system(size: 14)).foregroundStyle(.secondary)
             }
             VStack(spacing: 10) {
-                row("Accessibility", "Required. Lets Meniscus catch ⌘Tab and raise the exact window you pick.",
+                row("Accessibility", "Required. Lets TakeOff catch ⌘Tab and raise the exact window you pick.",
                     granted: state.accessibility) {
                     let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
                     _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Meniscus · Every window, one ⌘Tab away</title>
+<title>TakeOff · Every window, one ⌘Tab away</title>
 <meta name="description" content="A free, open-source window switcher for macOS. Every window on every desktop, in the order you used them, inside a pane of frosted glass.">
-<meta property="og:title" content="Meniscus · Every window, one ⌘Tab away">
+<meta property="og:title" content="TakeOff · Every window, one ⌘Tab away">
 <meta property="og:description" content="A free, open-source window switcher for macOS, in a pane of frosted glass.">
 <meta property="og:image" content="https://francisreubenr-rvu.github.io/meniscus/assets/panel-dark.png">
 <meta property="og:type" content="website">
@@ -53,7 +53,8 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+html { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; scrollbar-gutter: stable; }
+html.demo-lock, html.demo-lock body { overflow: hidden; overscroll-behavior: contain; }
 body {
   font-family: "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif;
   font-size: 16px; line-height: 1.55; overflow-x: hidden;
@@ -172,6 +173,193 @@ pre {
   background: var(--slab); border: 1px solid var(--hair); color: var(--ink);
 }
 
+
+/* Try it: a miniature desktop that hosts a web version of the panel */
+.demo {
+  --expo: cubic-bezier(.16, 1, .3, 1);
+  --desk: #12151a;
+  --win-bg: rgba(27, 30, 35, .97);
+  --win-bar: rgba(255, 255, 255, .06);
+  --blk: rgba(238, 240, 242, .13);
+  --blk-2: rgba(238, 240, 242, .26);
+  --pocket: rgba(0, 0, 0, .3);
+  --glass-line: rgba(238, 240, 242, .14);
+}
+@media (prefers-color-scheme: light) {
+  .demo {
+    --desk: #e3e8ea;
+    --win-bg: rgba(253, 253, 254, .97);
+    --win-bar: rgba(22, 24, 27, .05);
+    --blk: rgba(22, 24, 27, .09);
+    --blk-2: rgba(22, 24, 27, .2);
+    --pocket: rgba(0, 0, 0, .09);
+    --glass-line: rgba(22, 24, 27, .12);
+  }
+}
+.demo-intro { margin-top: 18px; max-width: 52ch; color: var(--ink-2); }
+.stage {
+  position: relative; width: min(100%, 640px); aspect-ratio: 1 / 1; margin: 34px auto 0;
+  container-type: inline-size; overflow: hidden; cursor: pointer;
+  border-radius: 22px; border: 1px solid var(--hair); box-shadow: var(--shadow);
+  background: var(--desk); -webkit-user-select: none; user-select: none;
+  transition: box-shadow .4s var(--expo);
+}
+.stage:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 4px; }
+.stage.engaged { cursor: default; box-shadow: 0 0 0 1px var(--ink-3), var(--shadow); }
+.desk {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(60% 55% at 16% 24%, var(--bloom-a), transparent 72%),
+    radial-gradient(66% 60% at 88% 82%, var(--bloom-b), transparent 72%),
+    var(--desk);
+}
+.menubar {
+  position: absolute; left: 0; right: 0; top: 0; height: 5.6cqw; z-index: 1000;
+  display: flex; align-items: center; gap: 2cqw; padding: 0 2.2cqw;
+  font-size: max(8px, 1.6cqw); background: var(--win-bar);
+  border-bottom: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.mb-app { font-weight: 600; letter-spacing: .02em; }
+.mb-dots { display: flex; gap: 1.2cqw; }
+.mb-dots i { display: block; width: 4cqw; height: .9cqw; border-radius: 1cqw; background: var(--blk-2); }
+.mb-label { margin-left: auto; color: var(--ink-2); font-size: max(8px, 1.5cqw); letter-spacing: .1em; white-space: nowrap; }
+
+.win {
+  position: absolute; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 1.6cqw; border: 1px solid var(--glass-line); background: var(--win-bg);
+  box-shadow: 0 .8cqw 2cqw rgba(0, 0, 0, .22);
+  transition: box-shadow .5s var(--expo);
+}
+.win.front { box-shadow: 0 1.6cqw 4.4cqw rgba(0, 0, 0, .42), 0 0 0 1px var(--ink-3); }
+.win.raise { animation: raise .55s var(--expo); }
+@keyframes raise { from { transform: translateY(.9cqw) scale(.992); } to { transform: none; } }
+.win-bar {
+  position: relative; display: flex; align-items: center; height: 3.8cqw; flex: none;
+  padding: 0 1.6cqw; background: var(--win-bar); border-bottom: 1px solid var(--glass-line);
+}
+.lights { display: flex; gap: .9cqw; }
+.lights i { display: block; width: 1.2cqw; height: 1.2cqw; border-radius: 50%; background: var(--blk-2); }
+.win.front .lights i:nth-child(1) { background: #ff5f57; }
+.win.front .lights i:nth-child(2) { background: #febc2e; }
+.win.front .lights i:nth-child(3) { background: #28c840; }
+.win-title {
+  position: absolute; left: 0; right: 0; text-align: center; pointer-events: none;
+  font-size: max(7px, 1.5cqw); font-weight: 500; color: var(--ink-2);
+}
+.win.front .win-title { color: var(--ink); }
+.win-body { flex: 1; display: flex; flex-direction: column; gap: 1cqw; padding: 1.6cqw 1.8cqw; overflow: hidden; transition: opacity .4s var(--expo); }
+.win:not(.front) .win-body { opacity: .72; }
+.win .line, .win .head, .win .addr, .win .banner, .win .prog { display: block; flex: none; }
+.line { height: .9cqw; border-radius: 1cqw; background: var(--blk); }
+.head { height: 1.5cqw; border-radius: 1cqw; background: var(--blk-2); }
+.addr { height: 2.4cqw; border-radius: 2cqw; background: var(--blk); }
+.banner { border-radius: 1cqw; background: linear-gradient(120deg, var(--bloom-a), var(--bloom-b)); opacity: .75; }
+.prog { height: .8cqw; border-radius: 1cqw; background: linear-gradient(90deg, var(--blk-2) 38%, var(--blk) 38%); }
+.row { display: flex; align-items: center; gap: 1.2cqw; }
+.row .dot { flex: none; width: 2.6cqw; height: 2.6cqw; border-radius: 50%; background: var(--blk-2); }
+.row span { flex: 1; display: grid; gap: .7cqw; }
+.win.term .win-body { background: #12141a; }
+.win.term .line { background: rgba(238, 240, 242, .26); }
+.tp { display: flex; align-items: center; gap: .8cqw; }
+.tp .mark-sq { flex: none; width: 1.2cqw; height: 1.2cqw; border-radius: .3cqw; background: #ff7a2a; }
+
+.ico {
+  display: grid; place-items: center; aspect-ratio: 1; border-radius: 26%;
+  background: linear-gradient(#1d2025, #111316); color: var(--t);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 600; line-height: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09), 0 .4cqw 1cqw rgba(0, 0, 0, .3);
+}
+.dock {
+  position: absolute; left: 50%; bottom: 1.8cqw; transform: translateX(-50%); z-index: 1000;
+  display: flex; gap: 1cqw; padding: 1cqw 1.4cqw 1.6cqw; border-radius: 2.6cqw;
+  border: 1px solid var(--glass-line); background: var(--win-bar);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.dock .slot { position: relative; }
+.dock .ico { width: 5.2cqw; font-size: 2.6cqw; }
+.dock .slot::after {
+  content: ""; position: absolute; left: 50%; bottom: -1.1cqw; width: .7cqw; height: .7cqw;
+  margin-left: -.35cqw; border-radius: 50%; background: var(--ink); opacity: 0; transition: opacity .3s;
+}
+.dock .slot.front::after { opacity: .8; }
+
+.enter, .hint {
+  position: absolute; z-index: 1001; pointer-events: none; white-space: nowrap;
+  border: 1px solid var(--hair); border-radius: 999px; background: var(--slab);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  transition: opacity .4s var(--expo);
+}
+.enter { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 11px 20px; }
+.stage.engaged .enter { opacity: 0; }
+.hint {
+  left: 50%; top: 8cqw; transform: translateX(-50%); opacity: 0;
+  padding: .9cqw 2cqw; font-size: max(8px, 1.5cqw); letter-spacing: .1em;
+}
+.stage.engaged .hint { opacity: 1; }
+.hint-touch { display: none; }
+@media (hover: none) { .hint-kb { display: none; } .hint-touch { display: inline; } }
+
+.panel-host { position: absolute; inset: 0; z-index: 1002; display: grid; place-items: center; pointer-events: none; }
+.panel-host .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.panel {
+  width: 88cqw; border-radius: 5cqw; padding: 2.6cqw 3cqw 2cqw; pointer-events: auto;
+  opacity: 0; visibility: hidden; transform: scale(.96);
+  transition: opacity .3s var(--expo), transform .45s var(--expo), visibility 0s .3s;
+}
+.panel.open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.panel:not(.open)::before { animation-play-state: paused; }
+.panel.rim-a { animation: rim-a .8s var(--expo); }
+.panel.rim-b { animation: rim-b .8s var(--expo); }
+@keyframes rim-a {
+  0% { border-radius: 5.9cqw 4.2cqw 5.6cqw 4.5cqw / 4.4cqw 5.8cqw 4.3cqw 5.7cqw; transform: scale(1.006, .995); }
+  100% { border-radius: 5cqw; transform: none; }
+}
+@keyframes rim-b {
+  0% { border-radius: 4.3cqw 5.8cqw 4.4cqw 5.7cqw / 5.8cqw 4.3cqw 5.7cqw 4.4cqw; transform: scale(.996, 1.006); }
+  100% { border-radius: 5cqw; transform: none; }
+}
+.tiles { position: relative; display: grid; grid-template-columns: repeat(var(--n, 6), 1fr); }
+.pocket {
+  position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% / var(--n, 6)); padding: .5cqw;
+  transform: translateX(calc(var(--sel, 0) * 100%)); transition: transform .6s var(--expo);
+}
+.pocket::before {
+  content: ""; display: block; height: 100%; border-radius: 2.6cqw;
+  background: var(--pocket); box-shadow: inset 0 0 0 1px var(--hair);
+}
+.tile { position: relative; display: grid; place-items: center; height: 15cqw; cursor: pointer; }
+.tile .ico { width: 7.4cqw; font-size: 3.8cqw; }
+.cap { margin-top: 2.2cqw; font-size: clamp(12px, 3.4cqw, 22px); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; }
+.pfoot { display: flex; align-items: center; gap: 1.8cqw; margin-top: 1.2cqw; color: var(--ink-2); font-size: max(8px, 1.4cqw); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.pfoot hr { flex: 1; min-width: 0; border: 0; border-top: 1px solid var(--hair); }
+.pfoot .hints { display: flex; gap: 2cqw; color: var(--ink-3); }
+@container (max-width: 480px) { .pfoot .opt { display: none; } }
+
+.keys { display: flex; justify-content: center; gap: 14px; width: min(100%, 640px); margin: 28px auto 0; }
+.keycap {
+  appearance: none; -webkit-appearance: none; font: inherit; color: var(--ink); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  min-width: 100px; height: 74px; padding: 0 20px; border-radius: 16px;
+  border: 1px solid var(--hair); background: var(--slab);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: 0 5px 0 var(--hair);
+  transition: transform .25s var(--expo), box-shadow .25s var(--expo), background .2s;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.keycap.wide { min-width: 170px; }
+.keycap .g { font-size: 24px; line-height: 1; }
+.keycap[aria-pressed="true"] { transform: translateY(4px); box-shadow: 0 1px 0 var(--hair); background: var(--rib-light); }
+.keycap:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 3px; }
+.status { width: min(100%, 640px); margin: 22px auto 0; min-height: 1.6em; text-align: center; color: var(--ink-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transform: none; transition: opacity .2s linear, visibility 0s .2s; }
+  .panel.open { transition-delay: 0s; }
+  .panel.rim-a, .panel.rim-b, .win.raise { animation: none; }
+  .pocket { transition: none; }
+}
+
 .site-foot { padding: 14vh 0 40px; }
 .site-foot .foot-row { margin-top: 0; }
 
@@ -195,8 +383,9 @@ pre {
 
 <div class="wrap">
   <header class="bar">
-    <a class="mark caps" href="#"><img src="assets/icon.png" alt="">Meniscus</a>
+    <a class="mark caps" href="#"><img src="assets/icon.png" alt="">TakeOff</a>
     <nav class="caps">
+      <a class="hide-sm" href="#try">Try it</a>
       <a class="hide-sm" href="#features">Features</a>
       <a class="hide-sm" href="#keys">Keys</a>
       <a href="#install">Install</a>
@@ -213,19 +402,49 @@ pre {
         </div>
         <p class="lede">A free window switcher for the Mac. Every window on every desktop, in the order you used them, inside a pane of frosted glass that takes its light from your wallpaper.</p>
         <div class="actions caps">
-          <a class="btn btn-primary" href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/Meniscus.dmg">Download for Mac</a>
+          <a class="btn btn-primary" href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/TakeOff.dmg">Download for Mac</a>
           <a class="btn btn-ghost" href="https://github.com/francisreubenr-rvu/meniscus">View source</a>
         </div>
-        <div class="foot-row caps"><span>Meniscus 1.1</span><hr><span>MIT · Apple silicon · macOS 14+</span></div>
+        <div class="foot-row caps"><span>TakeOff 1.1</span><hr><span>MIT · Apple silicon · macOS 14+</span></div>
       </article>
     </section>
 
     <section class="shot">
       <picture>
         <source srcset="assets/panel-light.png" media="(prefers-color-scheme: light)">
-        <img src="assets/panel-dark.png" alt="The Meniscus switcher panel: app windows as tiles on fluted frosted glass, the selected one held in a clear pocket." width="1800" height="502">
+        <img src="assets/panel-dark.png" alt="The TakeOff switcher panel: app windows as tiles on fluted frosted glass, the selected one held in a clear pocket." width="1800" height="502">
       </picture>
       <p class="caps">Captured from the app</p>
+    </section>
+
+    <section class="block demo" id="try">
+      <div class="block-head caps"><span>Try it</span><hr><span>Demo</span></div>
+      <h2>Switch windows right here.</h2>
+      <p class="demo-intro">Browsers never receive ⌘Tab, so this demo listens for ⌥Tab inside the box below. The app itself uses ⌘Tab. Click the box to start.</p>
+      <div id="demo">
+        <div class="stage" id="stage" tabindex="0" role="application" aria-label="Window switcher demo. Press Enter or click to start. Then hold Option and press Tab to open the switcher, press Tab or the arrow keys to choose a window, and release Option to switch. Escape cancels or leaves.">
+          <div class="desk" aria-hidden="true">
+            <div class="menubar"><b class="mb-app" id="mb-app"></b><span class="mb-dots"><i></i><i></i><i></i></span><span class="mb-label caps">Demo: illustrative windows</span></div>
+            <div id="wins"></div>
+            <div class="dock" id="dock"></div>
+          </div>
+          <div class="enter caps" aria-hidden="true">Click to try it</div>
+          <div class="hint caps" aria-hidden="true"><span class="hint-kb">Hold Option, tap Tab. Esc to leave.</span><span class="hint-touch">Use the keys below. Tap outside to leave.</span></div>
+          <div class="panel-host">
+            <div class="sr" id="live" role="status" aria-live="polite"></div>
+            <div class="slab panel" id="panel">
+              <div class="tiles" id="tiles" role="listbox" aria-label="Open windows"></div>
+              <div class="cap" id="cap"></div>
+              <div class="pfoot"><span id="meta"></span><hr><span class="hints"><span>Tab next</span><span class="opt">⇧Tab back</span><span>Esc cancel</span></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="keys">
+          <button class="keycap" id="key-alt" type="button" aria-pressed="false" aria-label="Option key. Hold, or tap once to latch."><span class="g">⌥</span><span class="caps">Option</span></button>
+          <button class="keycap wide" id="key-tab" type="button" aria-pressed="false" aria-label="Tab key"><span class="g">⇥</span><span class="caps">Tab</span></button>
+        </div>
+        <p class="status caps" id="status">Hold ⌥ and tap Tab. A quick tap on ⌥ latches it.</p>
+      </div>
     </section>
 
     <section class="block" id="features">
@@ -248,7 +467,7 @@ pre {
         <img src="assets/panel-wallpaper.png" alt="The panel tinted navy and charcoal by a navy wallpaper." width="1800" height="502" loading="lazy">
         <div>
           <h2>Light from your desk.</h2>
-          <p style="margin-top:18px">Meniscus reads your current desktop picture, finds its two strongest colors and lets them glow through the glass. Here, a navy and charcoal wallpaper. Turn it off from the menu bar to keep the default ember and blue.</p>
+          <p style="margin-top:18px">TakeOff reads your current desktop picture, finds its two strongest colors and lets them glow through the glass. Here, a navy and charcoal wallpaper. Turn it off from the menu bar to keep the default ember and blue.</p>
         </div>
       </div>
     </section>
@@ -271,23 +490,260 @@ pre {
       <div class="block-head caps"><span>Install</span><hr><span>4 steps</span></div>
       <h2>Two minutes, once.</h2>
       <ol class="steps">
-        <li><p><strong>Download</strong> <a href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/Meniscus.dmg">Meniscus.dmg</a>, open it and drag Meniscus into Applications.</p></li>
-        <li><p><strong>Allow it to open.</strong> Meniscus is free and not notarized by Apple, so macOS blocks the first launch. Open System Settings › Privacy &amp; Security and click <strong>Open Anyway</strong>, or run:</p><pre>xattr -dr com.apple.quarantine /Applications/Meniscus.app</pre></li>
-        <li><p><strong>Grant Accessibility</strong> when asked. It lets Meniscus catch ⌘Tab and raise the exact window you pick.</p></li>
-        <li><p><strong>Optional:</strong> grant Screen Recording for live previews, then quit and reopen Meniscus.</p></li>
+        <li><p><strong>Download</strong> <a href="https://github.com/francisreubenr-rvu/meniscus/releases/latest/download/TakeOff.dmg">TakeOff.dmg</a>, open it and drag TakeOff into Applications.</p></li>
+        <li><p><strong>Allow it to open.</strong> TakeOff is free and not notarized by Apple, so macOS blocks the first launch. Open System Settings › Privacy &amp; Security and click <strong>Open Anyway</strong>, or run:</p><pre>xattr -dr com.apple.quarantine /Applications/TakeOff.app</pre></li>
+        <li><p><strong>Grant Accessibility</strong> when asked. It lets TakeOff catch ⌘Tab and raise the exact window you pick.</p></li>
+        <li><p><strong>Optional:</strong> grant Screen Recording for live previews, then quit and reopen TakeOff.</p></li>
       </ol>
     </section>
 
     <section class="block">
       <div class="block-head caps"><span>Build from source</span><hr><span>Swift</span></div>
       <pre>git clone https://github.com/francisreubenr-rvu/meniscus
-cd meniscus && ./build.sh</pre>
+cd takeoff && ./build.sh</pre>
     </section>
   </main>
 
   <footer class="site-foot">
-    <div class="foot-row caps"><span>Meniscus</span><hr><span><a href="https://github.com/francisreubenr-rvu/meniscus/blob/main/LICENSE">MIT License</a> · 2026</span></div>
+    <div class="foot-row caps"><span>TakeOff</span><hr><span><a href="https://github.com/francisreubenr-rvu/meniscus/blob/main/LICENSE">MIT License</a> · 2026</span></div>
   </footer>
 </div>
+
+<script>
+(() => {
+  // Illustrative apps. Geometry is a percentage of the square stage.
+  const APPS = [
+    { id: "browser", title: "Browser",  glyph: "◎",  tint: "#ff7a2a", x: 40, y: 30, w: 54, h: 42, body: [["bar", 70], ["hero", 12], ["head", 50], ["line", 86], ["line", 64]] },
+    { id: "mail",    title: "Mail",     glyph: "@",  tint: "#3a82ec", x: 8,  y: 34, w: 44, h: 38, body: [["row", 70], ["row", 55], ["row", 80], ["row", 48]] },
+    { id: "term",    title: "Terminal", glyph: ">_", tint: "#eef0f2", x: 47, y: 10, w: 48, h: 30, cls: "term", body: [["tp", 40], ["tl", 72], ["tl", 55], ["tp", 30], ["tl", 64]] },
+    { id: "notes",   title: "Notes",    glyph: "≡",  tint: "#f9a15a", x: 5,  y: 9,  w: 46, h: 36, body: [["head", 44], ["line", 90], ["line", 78], ["line", 84], ["line", 52]] },
+    { id: "music",   title: "Music",    glyph: "♪",  tint: "#f9a15a", x: 52, y: 56, w: 40, h: 28, body: [["hero", 7], ["head", 50], ["line", 30], ["prog", 92]] },
+    { id: "notes2",  title: "Notes 2",  glyph: "≡",  tint: "#8fb4f5", x: 14, y: 52, w: 36, h: 30, body: [["head", 36], ["line", 88], ["line", 70], ["line", 80]] }
+  ];
+  const byId = Object.fromEntries(APPS.map(a => [a.id, a]));
+  let mru = ["browser", "mail", "term", "notes", "music", "notes2"];
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), demo = $("demo"), wins = $("wins"), dock = $("dock");
+  const panel = $("panel"), tiles = $("tiles"), cap = $("cap"), meta = $("meta");
+  const live = $("live"), status = $("status"), mbApp = $("mb-app");
+  const keyAlt = $("key-alt"), keyTab = $("key-tab");
+  const HELP = "Hold ⌥ and tap Tab. A quick tap on ⌥ latches it.";
+
+  const piece = ([kind, n]) => ({
+    head: () => '<i class="head" style="width:' + n + '%"></i>',
+    line: () => '<i class="line" style="width:' + n + '%"></i>',
+    bar:  () => '<i class="addr" style="width:' + n + '%"></i>',
+    hero: () => '<i class="banner" style="height:' + n + 'cqw"></i>',
+    prog: () => '<i class="prog" style="width:' + n + '%"></i>',
+    row:  () => '<div class="row"><i class="dot"></i><span><i class="line" style="width:' + n + '%"></i><i class="line" style="width:' + Math.round(n * .6) + '%"></i></span></div>',
+    tp:   () => '<div class="tp"><i class="mark-sq"></i><i class="line" style="width:' + n + '%"></i></div>',
+    tl:   () => '<i class="line" style="width:' + n + '%"></i>'
+  })[kind]();
+  const icon = a => '<span class="ico" style="--t:' + a.tint + '">' + a.glyph + "</span>";
+
+  wins.innerHTML = APPS.map(a =>
+    '<div class="win ' + (a.cls || "") + '" data-id="' + a.id + '" style="left:' + a.x + "%;top:" + a.y + "%;width:" + a.w + "%;height:" + a.h + '%">' +
+    '<div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><span class="win-title">' + a.title + "</span></div>" +
+    '<div class="win-body">' + a.body.map(piece).join("") + "</div></div>").join("");
+  dock.innerHTML = APPS.map(a => '<span class="slot" data-id="' + a.id + '">' + icon(a) + "</span>").join("");
+
+  function paintWindows() {
+    const n = mru.length;
+    wins.querySelectorAll(".win").forEach(el => {
+      const rank = mru.indexOf(el.dataset.id);
+      el.style.zIndex = n - rank;
+      el.classList.toggle("front", rank === 0);
+    });
+    dock.querySelectorAll(".slot").forEach(el => el.classList.toggle("front", el.dataset.id === mru[0]));
+    mbApp.textContent = byId[mru[0]].title;
+  }
+  paintWindows();
+
+  // State
+  let engaged = false, open = false, sel = 0, order = [], rimFlip = false;
+  let kbMod = false, capHeld = false, capLatched = false;
+  const modActive = () => kbMod || capHeld || capLatched;
+  const say = t => { status.textContent = t; };
+
+  function paintSel(wobble) {
+    const id = order[sel], a = byId[id];
+    tiles.style.setProperty("--sel", sel);
+    tiles.querySelectorAll(".tile").forEach((t, i) => t.setAttribute("aria-selected", i === sel));
+    cap.textContent = a.title;
+    meta.textContent = a.title + " · " + (sel + 1) + " of " + order.length;
+    live.textContent = a.title + ", " + (sel + 1) + " of " + order.length;
+    say("Selected: " + a.title);
+    if (wobble) {
+      panel.classList.remove("rim-a", "rim-b");
+      panel.classList.add(rimFlip ? "rim-a" : "rim-b");
+      rimFlip = !rimFlip;
+    }
+  }
+
+  function openPanel(dir) {
+    order = mru.slice();
+    sel = dir > 0 ? 1 : order.length - 1;
+    open = true;
+    tiles.style.setProperty("--n", order.length);
+    tiles.innerHTML = '<i class="pocket"></i>' + order.map((id, i) =>
+      '<div class="tile" role="option" data-i="' + i + '" aria-label="' + byId[id].title + '">' + icon(byId[id]) + "</div>").join("");
+    panel.classList.remove("rim-a", "rim-b");
+    panel.classList.add("open");
+    paintSel(false);
+  }
+  function closePanel() { open = false; panel.classList.remove("open", "rim-a", "rim-b"); }
+
+  function step(dir) {
+    if (!open) { openPanel(dir); return; }
+    sel = (sel + dir + order.length) % order.length;
+    paintSel(true);
+  }
+  function commit() {
+    const id = order[sel];
+    closePanel();
+    front(id);
+    say("Front: " + byId[id].title);
+  }
+  function front(id) {
+    mru = [id].concat(mru.filter(x => x !== id));
+    paintWindows();
+    const el = wins.querySelector('.win[data-id="' + id + '"]');
+    el.classList.remove("raise");
+    void el.offsetWidth;
+    el.classList.add("raise");
+  }
+  function cancel() { closePanel(); say("Cancelled."); }
+  const settle = () => { if (open && !modActive()) commit(); };
+
+  function setAlt() {
+    keyAlt.setAttribute("aria-pressed", capHeld || capLatched ? "true" : "false");
+  }
+  function releaseMods() {
+    kbMod = capHeld = capLatched = false;
+    setAlt();
+  }
+
+  // Engage and leave
+  function engage() {
+    if (engaged) return;
+    engaged = true;
+    document.documentElement.classList.add("demo-lock");
+    stage.classList.add("engaged");
+    stage.focus({ preventScroll: true });
+    say(HELP);
+  }
+  function exit() {
+    if (!engaged) return;
+    if (open) closePanel();
+    releaseMods();
+    engaged = false;
+    document.documentElement.classList.remove("demo-lock");
+    stage.classList.remove("engaged");
+    say(HELP);
+  }
+
+  stage.addEventListener("click", e => {
+    if (!engaged) { engage(); return; }
+    const tile = e.target.closest(".tile");
+    if (open && tile) { sel = +tile.dataset.i; paintSel(false); commit(); return; }
+    const w = e.target.closest(".win");
+    if (!open && w) front(w.dataset.id);
+  });
+  stage.addEventListener("keydown", e => {
+    if (!engaged && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); engage(); }
+  });
+  document.addEventListener("pointerdown", e => {
+    if (engaged && !demo.contains(e.target) && !stage.contains(e.target)) exit();
+  });
+
+  // Scroll lock: only blocks wheel and touch scrolling while engaged
+  const block = e => { if (engaged) e.preventDefault(); };
+  document.addEventListener("wheel", block, { passive: false });
+  document.addEventListener("touchmove", block, { passive: false });
+
+  // Keyboard
+  document.addEventListener("keydown", e => {
+    if (!engaged) return;
+    kbMod = e.altKey || e.ctrlKey;
+    if (e.key === "Escape") { e.preventDefault(); if (open) cancel(); else exit(); return; }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      if (modActive()) step(e.shiftKey ? -1 : 1); else say("Hold Option first, then tap Tab.");
+      return;
+    }
+    if (open) {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (d) {
+        e.preventDefault();
+        sel = Math.min(order.length - 1, Math.max(0, sel + d));
+        paintSel(true);
+      }
+    }
+  });
+  document.addEventListener("keyup", e => {
+    if (!engaged) return;
+    kbMod = e.altKey || e.ctrlKey;
+    if (e.key === "Alt") e.preventDefault();
+    settle();
+  });
+  window.addEventListener("blur", () => { releaseMods(); if (open) cancel(); });
+
+  // Option keycap: hold, or tap once to latch and tap again to release
+  let altDownAt = 0, altWasLatched = false;
+  keyAlt.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    engage();
+    keyAlt.setPointerCapture(e.pointerId);
+    altWasLatched = capLatched;
+    if (altWasLatched) { capLatched = false; setAlt(); settle(); say(open ? "" : HELP); return; }
+    capHeld = true;
+    altDownAt = performance.now();
+    setAlt();
+  });
+  const altUp = e => {
+    if (altWasLatched) { altWasLatched = false; return; }
+    if (!capHeld) return;
+    capHeld = false;
+    if (e.type === "pointerup" && !open && performance.now() - altDownAt < 300) {
+      capLatched = true;
+      say("⌥ latched. Tap Tab, then tap ⌥ again to switch.");
+    }
+    setAlt();
+    settle();
+  };
+  keyAlt.addEventListener("pointerup", altUp);
+  keyAlt.addEventListener("pointercancel", altUp);
+  keyAlt.addEventListener("click", e => {
+    if (e.detail !== 0) return;               // keyboard activation only
+    engage();
+    capLatched = !capLatched;
+    setAlt();
+    settle();
+    if (capLatched) say("⌥ latched. Tap Tab, then tap ⌥ again to switch.");
+  });
+
+  // Tab keycap
+  const tapTab = () => {
+    engage();
+    if (modActive()) step(1); else say("Press and hold ⌥ first, or tap it once to latch.");
+  };
+  keyTab.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    keyTab.setAttribute("aria-pressed", "true");
+    tapTab();
+  });
+  const tabUp = () => keyTab.setAttribute("aria-pressed", "false");
+  keyTab.addEventListener("pointerup", tabUp);
+  keyTab.addEventListener("pointercancel", tabUp);
+  keyTab.addEventListener("pointerleave", tabUp);
+  keyTab.addEventListener("click", e => {
+    if (e.detail !== 0) return;
+    keyTab.setAttribute("aria-pressed", "true");
+    setTimeout(tabUp, 160);
+    tapTab();
+  });
+})();
+</script>
 </body>
 </html>

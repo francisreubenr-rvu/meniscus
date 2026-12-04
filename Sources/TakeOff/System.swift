@@ -80,6 +80,28 @@ enum Prefs {
         get { d.object(forKey: "matchWallpaper") == nil ? true : d.bool(forKey: "matchWallpaper") }
         set { d.set(newValue, forKey: "matchWallpaper") }
     }
+    static var insights: Bool {
+        get { d.object(forKey: "insights") == nil ? true : d.bool(forKey: "insights") }
+        set { d.set(newValue, forKey: "insights") }
+    }
+    static var groupByApp: Bool {
+        get { d.bool(forKey: "groupByApp") }
+        set { d.set(newValue, forKey: "groupByApp") }
+    }
+    /// Seconds an app must be inactive to count as idle; 0 turns idle detection off.
+    static var idleThreshold: TimeInterval {
+        get { d.object(forKey: "idleThreshold") == nil ? 7200 : d.double(forKey: "idleThreshold") }
+        set { d.set(newValue, forKey: "idleThreshold") }
+    }
+    static var notifyIdle: Bool {
+        get { d.bool(forKey: "notifyIdle") }
+        set { d.set(newValue, forKey: "notifyIdle") }
+    }
+    /// Bundle ids that are never marked idle.
+    static var idleAllow: [String] {
+        get { d.stringArray(forKey: "idleAllow") ?? [] }
+        set { d.set(newValue, forKey: "idleAllow") }
+    }
 }
 
 // MARK: - AX helpers
@@ -110,7 +132,7 @@ final class WindowIndex {
     /// When each window last had focus. Main thread only.
     private(set) var lastUsed: [CGWindowID: TimeInterval] = [:]
 
-    private let queue = DispatchQueue(label: "meniscus.index", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "takeoff.index", qos: .userInitiated)
     private let lock = NSLock()
     private var remote: [CGWindowID: (pid: pid_t, element: AXUIElement)] = [:]
     private var attempted: Set<CGWindowID> = []
@@ -171,8 +193,11 @@ final class WindowIndex {
     func refresh(completion: (() -> Void)? = nil) {
         guard !refreshing else { return }
         refreshing = true
+        // A stopped process cannot answer Accessibility, so sleeping apps are left out.
+        let asleep = Freezer.shared.sleeping
         let regular = Set(NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }
+            .filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid()
+                && !asleep.contains($0.processIdentifier) }
             .map(\.processIdentifier))
         queue.async { [self] in
             let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
@@ -192,8 +217,10 @@ final class WindowIndex {
                 if !known { wanted[pid, default: []].insert(id) }
             }
 
+            var foundAny = false
             for (pid, ids) in wanted {
                 let found = bruteForce(pid: pid, wanted: ids)
+                if !found.isEmpty { foundAny = true }
                 lock.lock()
                 for (id, el) in found { remote[id] = (pid, el) }
                 attempted.formUnion(ids)
@@ -207,7 +234,11 @@ final class WindowIndex {
 
             DispatchQueue.main.async {
                 self.refreshing = false
-                completion?()
+                // Forget closed windows so focus history and preview images do not grow forever.
+                self.lastUsed = self.lastUsed.filter { alive.contains($0.key) }
+                Thumbnails.cache = Thumbnails.cache.filter { alive.contains($0.key) }
+                // Only worth re-listing when windows on other Spaces were newly found.
+                if foundAny { completion?() }
             }
         }
     }
@@ -253,8 +284,12 @@ struct WindowItem: Identifiable {
 }
 
 enum WindowService {
+    /// Windows each app had when last listed, kept so a sleeping app can still be shown.
+    /// Touched only by `list`, which runs on one serial queue.
+    private static var lastListing: [pid_t: [WindowItem]] = [:]
+
     /// Every user window of every regular app, on every Space, most recently used first.
-    static func list(includeWindowless: Bool) -> [WindowItem] {
+    static func list(includeWindowless: Bool, recency: [CGWindowID: TimeInterval]) -> [WindowItem] {
         let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
         var zOrder: [CGWindowID: Int] = [:]
@@ -262,48 +297,61 @@ enum WindowService {
             if let n = w[kCGWindowNumber as String] as? Int { zOrder[CGWindowID(n)] = i }
         }
         let alive = Set(zOrder.keys)
-        let recency = WindowIndex.shared.lastUsed
 
         let me = getpid()
         let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         // (group, recency, z, seq): group 0 normal, 1 hidden, 2 minimized, 3 windowless.
         var ranked: [(group: Int, recent: Double, z: Int, seq: Int, item: WindowItem)] = []
         var seq = 0
+        var livePIDs: Set<pid_t> = []
 
         for app in NSWorkspace.shared.runningApplications
         where app.activationPolicy == .regular && app.processIdentifier != me && !app.isTerminated {
             let pid = app.processIdentifier
+            livePIDs.insert(pid)
             let name = app.localizedName ?? "App"
             let icon = app.icon ?? NSWorkspace.shared.icon(for: .application)
-            let appEl = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(appEl, 0.12)
+            // A stopped app cannot answer Accessibility (the call would block), so it keeps its last listing.
+            var appItems: [WindowItem]
+            if Freezer.shared.isSleeping(pid) {
+                appItems = lastListing[pid] ?? []
+            } else {
+                appItems = []
+                let appEl = AXUIElementCreateApplication(pid)
+                AXUIElementSetMessagingTimeout(appEl, 0.12)
 
-            var elements: [(CGWindowID?, AXUIElement)] = []
-            var seen: Set<CGWindowID> = []
-            for w in AX.attr(appEl, kAXWindowsAttribute) as? [AXUIElement] ?? [] where AX.isUserWindow(w) {
-                let id = Private.windowID(w)
-                if let id { seen.insert(id) }
-                elements.append((id, w))
-            }
-            for (id, el) in WindowIndex.shared.remoteWindows(for: pid, existing: alive) where !seen.contains(id) {
-                elements.append((id, el))
+                var elements: [(CGWindowID?, AXUIElement)] = []
+                var seen: Set<CGWindowID> = []
+                for w in AX.attr(appEl, kAXWindowsAttribute) as? [AXUIElement] ?? [] where AX.isUserWindow(w) {
+                    let id = Private.windowID(w)
+                    if let id { seen.insert(id) }
+                    elements.append((id, w))
+                }
+                for (id, el) in WindowIndex.shared.remoteWindows(for: pid, existing: alive) where !seen.contains(id) {
+                    elements.append((id, el))
+                }
+
+                for (wid, w) in elements {
+                    AXUIElementSetMessagingTimeout(w, 0.12)
+                    let title = AX.attr(w, kAXTitleAttribute) as? String ?? ""
+                    let minimized = AX.attr(w, kAXMinimizedAttribute) as? Bool ?? false
+                    let fullScreen = AX.attr(w, "AXFullScreen") as? Bool ?? false
+                    appItems.append(WindowItem(
+                        id: wid.map { "w\($0)" } ?? "p\(pid)-\(appItems.count)",
+                        windowID: wid, title: title, appName: name, pid: pid, icon: icon, axWindow: w,
+                        isMinimized: minimized, isHidden: app.isHidden, isFullScreen: fullScreen))
+                }
+                lastListing[pid] = appItems
             }
 
-            for (wid, w) in elements {
-                AXUIElementSetMessagingTimeout(w, 0.12)
-                let title = AX.attr(w, kAXTitleAttribute) as? String ?? ""
-                let minimized = AX.attr(w, kAXMinimizedAttribute) as? Bool ?? false
-                let fullScreen = AX.attr(w, "AXFullScreen") as? Bool ?? false
-                let group = minimized ? 2 : (app.isHidden ? 1 : 0)
-                let item = WindowItem(
-                    id: wid.map { "w\($0)" } ?? "p\(pid)-\(seq)",
-                    windowID: wid, title: title, appName: name, pid: pid, icon: icon, axWindow: w,
-                    isMinimized: minimized, isHidden: app.isHidden, isFullScreen: fullScreen)
+            for item in appItems {
+                let group = item.isMinimized ? 2 : (app.isHidden ? 1 : 0)
+                let wid = item.windowID
                 ranked.append((group, wid.flatMap { recency[$0] } ?? 0, wid.flatMap { zOrder[$0] } ?? 99_999, seq, item))
                 seq += 1
             }
 
-            if elements.isEmpty && includeWindowless {
+            if appItems.isEmpty && includeWindowless {
                 let item = WindowItem(
                     id: "p\(pid)", windowID: nil, title: "", appName: name, pid: pid, icon: icon, axWindow: nil,
                     isMinimized: false, isHidden: app.isHidden, isFullScreen: false)
@@ -311,6 +359,7 @@ enum WindowService {
                 seq += 1
             }
         }
+        lastListing = lastListing.filter { livePIDs.contains($0.key) }
 
         return ranked.sorted { a, b in
             if a.group != b.group { return a.group < b.group }
@@ -322,6 +371,8 @@ enum WindowService {
 
     static func focus(_ item: WindowItem) {
         guard let app = NSRunningApplication(processIdentifier: item.pid) else { return }
+        // A stopped app cannot answer Accessibility, so it wakes before any AX call below.
+        let wasAsleep = Freezer.shared.wake(item.pid)
         if app.isHidden { app.unhide() }
         let appEl = AXUIElementCreateApplication(item.pid)
 
@@ -344,6 +395,8 @@ enum WindowService {
         if item.windowID == nil { app.activate() }
         // The app may re-front its own main window while activating; raise ours again after it settles.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { raise() }
+        // A woken app needs a moment before it answers Accessibility.
+        if wasAsleep { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { raise() } }
     }
 
     static func close(_ item: WindowItem) {
@@ -357,7 +410,11 @@ enum WindowService {
     }
 
     static func hide(_ item: WindowItem) { NSRunningApplication(processIdentifier: item.pid)?.hide() }
-    static func quit(_ item: WindowItem) { NSRunningApplication(processIdentifier: item.pid)?.terminate() }
+    /// A normal quit, so the app still asks to save. A sleeping app is woken first so it can answer.
+    static func quit(_ item: WindowItem) {
+        Freezer.shared.wake(item.pid)
+        NSRunningApplication(processIdentifier: item.pid)?.terminate()
+    }
 }
 
 // MARK: - Live previews (ScreenCaptureKit, only with Screen Recording permission)
