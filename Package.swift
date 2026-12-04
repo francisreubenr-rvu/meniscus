@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Volta",
+    name: "TakeOff",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "Volta",
-            path: "Sources/Volta",
+            name: "TakeOff",
+            path: "Sources/TakeOff",
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("ServiceManagement"),

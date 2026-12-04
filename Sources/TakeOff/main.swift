@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "arrow.2.circlepath", accessibilityDescription: "Volta")
+        let image = NSImage(systemSymbolName: "airplane.departure", accessibilityDescription: "TakeOff")
         image?.isTemplate = true
         statusItem.button?.image = image
         let menu = NSMenu()
@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func rebuildMenu() {
         guard let menu = statusItem.menu else { return }
         menu.removeAllItems()
-        let header = NSMenuItem(title: "Volta", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: "TakeOff", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())
@@ -164,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(wake)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Permissions…", action: #selector(showOnboarding), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Quit Volta", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit TakeOff", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     @objc private func setIdleThreshold(_ sender: NSMenuItem) {
@@ -255,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-// Helper mode: `Volta --watchdog <pid>` watches that process and restores ⌘Tab and sleeping apps if it dies.
+// Helper mode: `TakeOff --watchdog <pid>` watches that process and restores ⌘Tab and sleeping apps if it dies.
 // It shows no UI and never reaches the app setup below.
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--watchdog",
    let parent = pid_t(CommandLine.arguments[2]) {

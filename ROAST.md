@@ -1,6 +1,6 @@
 # Roast Loop: 2026-12-04 (converged)
 
-Branch: `feature/insights-and-demo`. Scope: `Sources/Volta`, `docs/index.html`, `build.sh`.
+Branch: `feature/insights-and-demo`. Scope: `Sources/TakeOff`, `docs/index.html`, `build.sh`.
 
 | Round | New findings | Fixed | Result |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Branch: `feature/insights-and-demo`. Scope: `Sources/Volta`, `docs/index.html`, 
 - [x] LOW Switcher.swift `replace`: compares titles as well as IDs, so a renamed window updates while the panel is open.
 - [x] LOW Views.swift `CaptionView`: app-only tiles show only the keys that work there (hide, quit, esc).
 - [x] LOW (round 2) System.swift `WindowIndex.refresh`: every ⌘Tab listed windows twice; the second pass now runs only when new other-Space windows were found.
-- [x] MEDIUM main.swift: a crash (trap) cannot run cleanup, so the system ⌘Tab stays disabled. Fixed: Volta starts a UI-less copy of itself (`--watchdog <pid>`) that waits for the parent to exit and then re-enables ⌘Tab and resumes any sleeping apps. Checked with `kill -9`; the hotkey call itself was not read back. Volta also still re-enables it at launch.
+- [x] MEDIUM main.swift: a crash (trap) cannot run cleanup, so the system ⌘Tab stays disabled. Fixed: TakeOff starts a UI-less copy of itself (`--watchdog <pid>`) that waits for the parent to exit and then re-enables ⌘Tab and resumes any sleeping apps. Checked with `kill -9`; the hotkey call itself was not read back. TakeOff also still re-enables it at launch.
 
 ## Not verified
 - Overflow layout with 20+ real windows: logic reviewed, not seen on screen (this machine had 5 apps open; opening 20 windows on the user's desktop was not done).

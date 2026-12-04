@@ -154,7 +154,7 @@ final class SwitcherController {
     private var panelShown = false
     /// Window listing talks to every app over Accessibility, so it never runs on the main thread
     /// (which also hosts the event tap). `session` discards results that arrive after a cancel.
-    private let listQueue = DispatchQueue(label: "volta.list", qos: .userInteractive)
+    private let listQueue = DispatchQueue(label: "takeoff.list", qos: .userInteractive)
     private var session = 0
     private var loaded = false
     private var pendingCommit = false

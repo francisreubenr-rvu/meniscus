@@ -1,16 +1,16 @@
 #!/bin/zsh
-# Builds Volta.app (arm64) and dist/Volta.dmg.
+# Builds TakeOff.app (arm64) and dist/TakeOff.dmg.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP=build/Volta.app
+APP=build/TakeOff.app
 VERSION=1.2.0
 
 swift build -c release --arch arm64
-BIN=$(swift build -c release --arch arm64 --show-bin-path)/Volta
+BIN=$(swift build -c release --arch arm64 --show-bin-path)/TakeOff
 
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
-cp "$BIN" "$APP/Contents/MacOS/Volta"
+cp "$BIN" "$APP/Contents/MacOS/TakeOff"
 
 # App icon
 ICONSET=build/AppIcon.iconset
@@ -27,10 +27,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Volta</string>
-  <key>CFBundleDisplayName</key><string>Volta</string>
-  <key>CFBundleIdentifier</key><string>app.volta.switcher</string>
-  <key>CFBundleExecutable</key><string>Volta</string>
+  <key>CFBundleName</key><string>TakeOff</string>
+  <key>CFBundleDisplayName</key><string>TakeOff</string>
+  <key>CFBundleIdentifier</key><string>app.takeoff.switcher</string>
+  <key>CFBundleExecutable</key><string>TakeOff</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
@@ -42,13 +42,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - --identifier app.volta.switcher "$APP"
+codesign --force --deep --sign - --identifier app.takeoff.switcher "$APP"
 
 # DMG with drag-to-Applications layout
 STAGE=build/dmg
 rm -rf "$STAGE" && mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-rm -f dist/Volta.dmg
-hdiutil create -volname Volta -srcfolder "$STAGE" -ov -format UDZO dist/Volta.dmg >/dev/null
-echo "Built $APP and dist/Volta.dmg"
+rm -f dist/TakeOff.dmg
+hdiutil create -volname TakeOff -srcfolder "$STAGE" -ov -format UDZO dist/TakeOff.dmg >/dev/null
+echo "Built $APP and dist/TakeOff.dmg"

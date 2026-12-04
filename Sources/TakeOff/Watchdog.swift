@@ -4,8 +4,8 @@ import Darwin
 /// Pid of the helper, a plain C global so the termination signal handlers can read it.
 private var watchdogPID: pid_t = 0
 
-/// A second copy of this executable, started as `Volta --watchdog <parent pid>`. It shows no UI.
-/// If Volta dies without cleaning up (crash, kill -9) it re-enables the system Cmd+Tab and
+/// A second copy of this executable, started as `TakeOff --watchdog <parent pid>`. It shows no UI.
+/// If TakeOff dies without cleaning up (crash, kill -9) it re-enables the system Cmd+Tab and
 /// resumes every app listed in the sleeping state file, then exits.
 enum Watchdog {
     /// Starts the helper once per run.
@@ -20,7 +20,7 @@ enum Watchdog {
             try helper.run()
             watchdogPID = helper.processIdentifier
         } catch {
-            FileHandle.standardError.write(Data("volta: watchdog failed to start: \(error)\n".utf8))
+            FileHandle.standardError.write(Data("takeoff: watchdog failed to start: \(error)\n".utf8))
         }
     }
 
@@ -47,7 +47,7 @@ enum Watchdog {
         for pid in pids { kill(pid, SIGCONT) }
         SleepState.write([])
         FileHandle.standardError.write(Data(
-            "volta-watchdog: parent \(parent) exited, system switcher restored, \(pids.count) pids resumed\n".utf8))
+            "takeoff-watchdog: parent \(parent) exited, system switcher restored, \(pids.count) pids resumed\n".utf8))
         exit(0)
     }
 }

@@ -132,7 +132,7 @@ final class WindowIndex {
     /// When each window last had focus. Main thread only.
     private(set) var lastUsed: [CGWindowID: TimeInterval] = [:]
 
-    private let queue = DispatchQueue(label: "volta.index", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "takeoff.index", qos: .userInitiated)
     private let lock = NSLock()
     private var remote: [CGWindowID: (pid: pid_t, element: AXUIElement)] = [:]
     private var attempted: Set<CGWindowID> = []

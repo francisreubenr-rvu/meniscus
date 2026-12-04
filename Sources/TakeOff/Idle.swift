@@ -12,10 +12,10 @@ final class IdleMonitor: NSObject, UNUserNotificationCenterDelegate {
     /// Seconds each idle app has been idle, as of the last pass. Main thread.
     private(set) var idleFor: [pid_t: TimeInterval] = [:]
 
-    private static let category = "volta.idle"
+    private static let category = "takeoff.idle"
     /// UserNotifications needs a real app bundle; a bare executable (swift run) would trap.
     private static let canNotify = Bundle.main.bundleURL.pathExtension == "app"
-    private let queue = DispatchQueue(label: "volta.idle", qos: .background)
+    private let queue = DispatchQueue(label: "takeoff.idle", qos: .background)
     private var timer: DispatchSourceTimer?
     // Main thread only.
     private var firstSeen: [pid_t: Date] = [:]
@@ -111,7 +111,7 @@ final class IdleMonitor: NSObject, UNUserNotificationCenterDelegate {
             }
             if busy { quietSince[c.pid] = now }
             let quiet = now.timeIntervalSince(quietSince[c.pid] ?? first)
-            // Never observed leaving the front: only the time Volta has been watching counts.
+            // Never observed leaving the front: only the time TakeOff has been watching counts.
             let inactive = Insights.shared.idle(c.pid) ?? now.timeIntervalSince(first)
             let time = min(inactive, quiet)
 
@@ -184,7 +184,7 @@ final class IdleMonitor: NSObject, UNUserNotificationCenterDelegate {
         content.categoryIdentifier = Self.category
         content.userInfo = ["pid": Int(c.pid), "bundle": c.bundle ?? ""]
         UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: "volta.idle.\(c.pid)", content: content, trigger: nil))
+            UNNotificationRequest(identifier: "takeoff.idle.\(c.pid)", content: content, trigger: nil))
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,

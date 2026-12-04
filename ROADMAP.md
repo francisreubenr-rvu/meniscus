@@ -1,4 +1,4 @@
-# Volta 1.2 roadmap (branch `feature/insights-and-demo`)
+# TakeOff 1.2 roadmap (branch `feature/insights-and-demo`)
 
 `main` stays the stable 1.1 release. Everything below lands in this branch's PR.
 
@@ -50,15 +50,15 @@ Plus an optional "Group by app" toggle: one tile per app with a window-count bad
 - Optional automation, off by default: after the threshold, either notify ("Figma idle 3 h · Sleep · Quit · Keep"), or act automatically.
 - Quit is always a normal quit (`terminate`), so apps still ask to save. Never force-quit.
 
-**Decision A (user): notify-only.** Volta never sleeps or quits an app on its own.
+**Decision A (user): notify-only.** TakeOff never sleeps or quits an app on its own.
 
 Status (implemented in `Idle.swift`, `Freezer.swift`, `Views.swift`, `main.swift`):
 
 | Piece | State |
 |---|---|
-| Idle rule | not frontmost for longer than the threshold AND no pass with 1% or more CPU (process tree, cumulative `proc_pid_rusage` time, one pass per 60 s) for the whole threshold. Time Volta has not been watching does not count, so nothing can be idle until Volta has run for a full threshold |
+| Idle rule | not frontmost for longer than the threshold AND no pass with 1% or more CPU (process tree, cumulative `proc_pid_rusage` time, one pass per 60 s) for the whole threshold. Time TakeOff has not been watching does not count, so nothing can be idle until TakeOff has run for a full threshold |
 | Threshold | Prefs value, menu: 30 min, 1 h, 2 h (default), 4 h, Off |
-| Never idle | frontmost app, Volta, Finder, apps that are asleep, apps ticked in the "Never mark idle" submenu, apps with active audio I/O |
+| Never idle | frontmost app, TakeOff, Finder, apps that are asleep, apps ticked in the "Never mark idle" submenu, apps with active audio I/O |
 | Audio | CoreAudio process objects (`kAudioProcessPropertyIsRunning`, public since macOS 14.2). Checked: while `afplay` played, its pid appeared in the list. The flag is also set for apps holding the microphone, which errs toward "not idle". It says audio I/O is running, not that sound is audible, and not downloads. Below macOS 14.2 only the CPU rule applies |
 | Panel | idle tiles dimmed, `IDLE 3H` in the caption stats, `⌘S` sleep (or wake) and `⌘Q` quit in the key hints |
 | Notify | Prefs toggle "Notify about idle apps", default off. Permission is requested only when it is switched on. One notification per idle episode: "<App> idle 3h" with Sleep, Quit, Keep. Quit is `terminate()`. Keep ignores the app until it is next activated |
@@ -68,7 +68,7 @@ Status (implemented in `Idle.swift`, `Freezer.swift`, `Views.swift`, `main.swift
 
 - Sleep sends `SIGSTOP` to the app and its helper processes: zero CPU and zero wakeups, memory stays and macOS compresses or swaps it over time. Wake sends `SIGCONT`; the app continues exactly where it was, open documents intact.
 - Real hibernation to disk for arbitrary apps is not possible on macOS; freeze plus memory compression is the closest equivalent.
-- Trade-offs to accept: a sleeping app's windows beachball if clicked (Volta wakes it first when you switch to it); network connections and calls drop; audio stops. Apple system apps and the frontmost app are never frozen.
+- Trade-offs to accept: a sleeping app's windows beachball if clicked (TakeOff wakes it first when you switch to it); network connections and calls drop; audio stops. Apple system apps and the frontmost app are never frozen.
 - In the panel: sleeping tiles show a frost overlay and `ASLEEP`; selecting one wakes it automatically.
 
 **Decision B (user): ship sleep with these trade-offs.**
@@ -77,9 +77,9 @@ Status:
 
 | Piece | State |
 |---|---|
-| Sleep | `SIGSTOP` to the app and its descendants (process tree read when sleeping), pids kept in memory and mirrored to `~/Library/Application Support/Volta/sleeping.json` |
-| Wake | `SIGCONT` to the same set. Triggers: selecting or committing to the tile (before any Accessibility call), the app becoming frontmost by any route, `⌘S` again, menu "Wake all", Volta quitting |
-| Never frozen | frontmost app, Volta, Finder, Dock, WindowServer, loginwindow, SystemUIServer, ControlCenter, any `com.apple.*` app, non-regular (background) apps |
+| Sleep | `SIGSTOP` to the app and its descendants (process tree read when sleeping), pids kept in memory and mirrored to `~/Library/Application Support/TakeOff/sleeping.json` |
+| Wake | `SIGCONT` to the same set. Triggers: selecting or committing to the tile (before any Accessibility call), the app becoming frontmost by any route, `⌘S` again, menu "Wake all", TakeOff quitting |
+| Never frozen | frontmost app, TakeOff, Finder, Dock, WindowServer, loginwindow, SystemUIServer, ControlCenter, any `com.apple.*` app, non-regular (background) apps |
 | AX safety | window listing and the window-index refresh skip sleeping pids; a sleeping app is shown from its last listing. Close, minimize, hide and quit wake the app first |
 | Panel | frost overlay and `ASLEEP` on the tile and in the caption |
 | Cleanup | quit, SIGTERM, SIGINT, SIGHUP resume every sleeping pid (signal handler reads a plain C array, no locks). A crash is covered by the watchdog (section 6). Launch also resumes anything a previous run left in the state file |
@@ -100,12 +100,12 @@ Browsers never receive ⌘Tab (macOS takes it first), so the demo uses keys a pa
 
 ## 6. Crash watchdog
 
-A tiny helper launched alongside Volta re-enables the system ⌘Tab and resumes sleeping apps if the main process dies without cleanup. Closes the last item in ROAST.md.
+A tiny helper launched alongside TakeOff re-enables the system ⌘Tab and resumes sleeping apps if the main process dies without cleanup. Closes the last item in ROAST.md.
 
 | Piece | State |
 |---|---|
-| Design | Volta starts a second copy of its own executable as `Volta --watchdog <pid>` (no UI, no `NSApplication`, `dispatchMain` only). It waits on a `DispatchSource` process-exit source for the parent, then calls the same `setNativeSwitcher(enabled: true)` and sends `SIGCONT` to every pid in `sleeping.json` |
+| Design | TakeOff starts a second copy of its own executable as `TakeOff --watchdog <pid>` (no UI, no `NSApplication`, `dispatchMain` only). It waits on a `DispatchSource` process-exit source for the parent, then calls the same `setNativeSwitcher(enabled: true)` and sends `SIGCONT` to every pid in `sleeping.json` |
 | Start rules | exits at once if the parent is already gone; started once per run; not started in `--demo` |
-| Clean quit | Volta stops the helper (SIGTERM) so it does not repeat the restore after a later relaunch |
-| Verified | `kill -9` of a process holding a frozen tree: helper resumed both pids, cleared the state file, logged to stderr, exited. `--watchdog 999999` exits 0 immediately. SIGTERM of the parent: pids resumed by the handler, helper gone without a restore. Real `Volta.app` launched and killed with -9: helper present, then restored and exited. `--demo`: no helper |
-| Not verified | that the system hotkey is re-enabled (the setting lives in WindowServer, not in `com.apple.symbolichotkeys`); only the call is made. If a second Volta is running when the first crashes, the helper would re-enable the system switcher under it |
+| Clean quit | TakeOff stops the helper (SIGTERM) so it does not repeat the restore after a later relaunch |
+| Verified | `kill -9` of a process holding a frozen tree: helper resumed both pids, cleared the state file, logged to stderr, exited. `--watchdog 999999` exits 0 immediately. SIGTERM of the parent: pids resumed by the handler, helper gone without a restore. Real `TakeOff.app` launched and killed with -9: helper present, then restored and exited. `--demo`: no helper |
+| Not verified | that the system hotkey is re-enabled (the setting lives in WindowServer, not in `com.apple.symbolichotkeys`); only the call is made. If a second TakeOff is running when the first crashes, the helper would re-enable the system switcher under it |

@@ -13,7 +13,7 @@ private var frozenCount: Int32 = 0
 enum SleepState {
     static var url: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Volta/sleeping.json")
+            .appendingPathComponent("TakeOff/sleeping.json")
     }
 
     static func read() -> [pid_t] {
@@ -69,10 +69,10 @@ final class Freezer {
     }
 
     private static let neverFreeze: Set<String> = [
-        "Finder", "Dock", "WindowServer", "loginwindow", "SystemUIServer", "ControlCenter", "Volta",
+        "Finder", "Dock", "WindowServer", "loginwindow", "SystemUIServer", "ControlCenter", "TakeOff",
     ]
 
-    /// Never the frontmost app, Volta, the system's own processes, or any com.apple.* app.
+    /// Never the frontmost app, TakeOff, the system's own processes, or any com.apple.* app.
     static func canSleep(_ app: NSRunningApplication) -> Bool {
         let pid = app.processIdentifier
         guard app.activationPolicy == .regular, !app.isTerminated, pid > 1, pid != getpid(),
