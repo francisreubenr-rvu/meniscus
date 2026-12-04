@@ -31,7 +31,7 @@ final class Insights {
     /// Called on the main thread with every sample.
     var onSample: ((SystemUsage, [pid_t: AppUsage]) -> Void)?
 
-    private let queue = DispatchQueue(label: "meniscus.insights", qos: .utility)
+    private let queue = DispatchQueue(label: "volta.insights", qos: .utility)
     private let lock = NSLock()
     private var timer: DispatchSourceTimer?
     private var wanted: [pid_t] = []

@@ -92,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "drop", accessibilityDescription: "Meniscus")
+        let image = NSImage(systemSymbolName: "arrow.2.circlepath", accessibilityDescription: "Volta")
         image?.isTemplate = true
         statusItem.button?.image = image
         rebuildMenu()
@@ -100,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func rebuildMenu() {
         let menu = NSMenu()
-        let header = NSMenuItem(title: "Meniscus", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: "Volta", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())
@@ -112,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(toggle("Launch at login", SMAppService.mainApp.status == .enabled, #selector(toggleLogin)))
         menu.addItem(.separator())
         menu.addItem(withTitle: "Permissions…", action: #selector(showOnboarding), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Quit Meniscus", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Volta", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
     }
 

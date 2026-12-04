@@ -538,12 +538,12 @@ struct OnboardingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Meniscus").font(.system(size: 30, weight: .semibold))
+                Text("Volta").font(.system(size: 30, weight: .semibold))
                 Text("Every window, one ⌘Tab away.")
                     .font(.system(size: 14)).foregroundStyle(.secondary)
             }
             VStack(spacing: 10) {
-                row("Accessibility", "Required. Lets Meniscus catch ⌘Tab and raise the exact window you pick.",
+                row("Accessibility", "Required. Lets Volta catch ⌘Tab and raise the exact window you pick.",
                     granted: state.accessibility) {
                     let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
                     _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)

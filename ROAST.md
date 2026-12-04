@@ -1,6 +1,6 @@
 # Roast Loop: 2026-12-04 (converged)
 
-Branch: `feature/insights-and-demo`. Scope: `Sources/Meniscus`, `docs/index.html`, `build.sh`.
+Branch: `feature/insights-and-demo`. Scope: `Sources/Volta`, `docs/index.html`, `build.sh`.
 
 | Round | New findings | Fixed | Result |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Branch: `feature/insights-and-demo`. Scope: `Sources/Meniscus`, `docs/index.html
 - [x] LOW Switcher.swift `replace`: compares titles as well as IDs, so a renamed window updates while the panel is open.
 - [x] LOW Views.swift `CaptionView`: app-only tiles show only the keys that work there (hide, quit, esc).
 - [x] LOW (round 2) System.swift `WindowIndex.refresh`: every ⌘Tab listed windows twice; the second pass now runs only when new other-Space windows were found.
-- [~] MEDIUM main.swift: a crash (trap) cannot run cleanup, so the system ⌘Tab stays disabled. Mitigated: Meniscus re-enables it at launch before creating the tap. Full fix needs a watchdog helper process; tracked in ROADMAP.md.
+- [~] MEDIUM main.swift: a crash (trap) cannot run cleanup, so the system ⌘Tab stays disabled. Mitigated: Volta re-enables it at launch before creating the tap. Full fix needs a watchdog helper process; tracked in ROADMAP.md.
 
 ## Not verified
 - Overflow layout with 20+ real windows: logic reviewed, not seen on screen (this machine had 5 apps open; opening 20 windows on the user's desktop was not done).

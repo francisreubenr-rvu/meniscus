@@ -1,4 +1,4 @@
-# Meniscus 1.2 roadmap (branch `feature/insights-and-demo`)
+# Volta 1.2 roadmap (branch `feature/insights-and-demo`)
 
 `main` stays the stable 1.1 release. Everything below lands in this branch's PR.
 
@@ -56,7 +56,7 @@ Plus an optional "Group by app" toggle: one tile per app with a window-count bad
 
 - Sleep sends `SIGSTOP` to the app and its helper processes: zero CPU and zero wakeups, memory stays and macOS compresses or swaps it over time. Wake sends `SIGCONT`; the app continues exactly where it was, open documents intact.
 - Real hibernation to disk for arbitrary apps is not possible on macOS; freeze plus memory compression is the closest equivalent.
-- Trade-offs to accept: a sleeping app's windows beachball if clicked (Meniscus wakes it first when you switch to it); network connections and calls drop; audio stops. Apple system apps and the frontmost app are never frozen.
+- Trade-offs to accept: a sleeping app's windows beachball if clicked (Volta wakes it first when you switch to it); network connections and calls drop; audio stops. Apple system apps and the frontmost app are never frozen.
 - In the panel: sleeping tiles show a frost overlay and `ASLEEP`; selecting one wakes it automatically.
 
 **Decision B:** ship sleep with these trade-offs, or hide/quit only?
@@ -74,4 +74,4 @@ Browsers never receive ⌘Tab (macOS takes it first), so the demo uses keys a pa
 
 ## 6. Crash watchdog
 
-A tiny helper launched alongside Meniscus re-enables the system ⌘Tab if the main process dies without cleanup. Closes the last item in ROAST.md.
+A tiny helper launched alongside Volta re-enables the system ⌘Tab if the main process dies without cleanup. Closes the last item in ROAST.md.
